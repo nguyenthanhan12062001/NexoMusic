@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "workflowVersion": "1.0.2",
+  "workflowVersion": "1.0.3",
   "workflowTagPrefix": "ci-workflow-v",
   "minCompatibleAppVersionCode": 1,
   "breakingChangePolicy": "Increment MAJOR version in workflowVersion when changing workflow inputs, outputs, secrets, or release semantics.",
@@ -32,11 +32,17 @@
     },
     "release.yml": {
       "role": "release",
-      "version": "1.0.1",
+      "version": "1.0.3",
       "channels": ["stable", "beta"]
     }
   },
   "history": [
+    {
+      "workflowVersion": "1.0.3",
+      "changeType": "patch",
+      "date": "2026-12-02",
+      "summary": "Configure github-actions[bot] git identity for annotated release tags and collect nested APK assets via find in release.yml."
+    },
     {
       "workflowVersion": "1.0.2",
       "changeType": "patch",

@@ -79,13 +79,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           TAG="${{ needs.validate.outputs.tag_name }}"
           IS_BETA=$([ "${{ inputs.channel }}" = "beta" ] && echo "true" || echo "false")
           MAKE_LATEST=$([ "${{ inputs.channel }}" = "stable" ] && echo "true" || echo "false")
-          git tag -a "$TAG" -m "Nexo Music ${{ inputs.channel }} ${{ needs.validate.outputs.version_name }}"
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git tag -a "$TAG" -m "Nexo Music ${{ inputs.channel }} ${{ needs.validate.outputs.version_name }}"
+          fi
           git push origin "$TAG"
+          mapfile -t ASSETS < <(find release-assets -type f | sort)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::No release assets found under release-assets/"
+            exit 1
+          fi
           if [ "$IS_BETA" = "true" ]; then
-            gh release create "$TAG" release-assets/**/* --title "Nexo Music $TAG (Beta)" --notes-file RELEASE_NOTES.md --prerelease --latest=false
+            gh release create "$TAG" "${ASSETS[@]}" --title "Nexo Music $TAG (Beta)" --notes-file RELEASE_NOTES.md --prerelease --latest=false
           else
-            gh release create "$TAG" release-assets/**/* --title "Nexo Music $TAG" --notes-file RELEASE_NOTES.md --latest="$MAKE_LATEST"
+            gh release create "$TAG" "${ASSETS[@]}" --title "Nexo Music $TAG" --notes-file RELEASE_NOTES.md --latest="$MAKE_LATEST"
           fi
