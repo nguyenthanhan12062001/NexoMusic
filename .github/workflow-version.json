@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "workflowVersion": "1.0.0",
+  "workflowVersion": "1.0.2",
   "workflowTagPrefix": "ci-workflow-v",
   "minCompatibleAppVersionCode": 1,
   "breakingChangePolicy": "Increment MAJOR version in workflowVersion when changing workflow inputs, outputs, secrets, or release semantics.",
@@ -23,20 +23,32 @@
     },
     "reusable-android-build.yml": {
       "role": "reusable-build",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "inputs": ["channel", "build_type"]
     },
     "build.yml": {
       "role": "build",
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     "release.yml": {
       "role": "release",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "channels": ["stable", "beta"]
     }
   },
   "history": [
+    {
+      "workflowVersion": "1.0.2",
+      "changeType": "patch",
+      "date": "2026-12-02",
+      "summary": "Bind RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD secrets in reusable-android-build.yml."
+    },
+    {
+      "workflowVersion": "1.0.1",
+      "changeType": "patch",
+      "date": "2026-12-02",
+      "summary": "Decode debug.keystore.base64 and provision release upload keystore from secrets or ephemeral CI keytool to prevent missing keystore failures in :app:packageRelease."
+    },
     {
       "workflowVersion": "1.0.0",
       "changeType": "minor",

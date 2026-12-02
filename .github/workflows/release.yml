@@ -52,6 +52,7 @@ jobs:
   build:
     needs: validate
     uses: ./.github/workflows/reusable-android-build.yml
+    secrets: inherit
     with:
       channel: ${{ inputs.channel }}
       build_type: "release"

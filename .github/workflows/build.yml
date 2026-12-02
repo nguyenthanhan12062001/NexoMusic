@@ -26,6 +26,7 @@ permissions:
 jobs:
   build_app:
     uses: ./.github/workflows/reusable-android-build.yml
+    secrets: inherit
     with:
       channel: ${{ inputs.channel || 'stable' }}
       build_type: ${{ inputs.build_type || 'debug' }}

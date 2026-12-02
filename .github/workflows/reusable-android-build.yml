@@ -45,6 +45,74 @@ jobs:
       - name: Validate version.json prior to build
         run: python3 scripts/ci/validate_versions.py --version-file version.json --require-git-history
 
+      - name: Prepare Android signing keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storetype PKCS12 \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            if [ -n "$SECRET_KEYSTORE_B64" ]; then
+              if [ -z "$SECRET_STORE_PASSWORD" ] || [ -z "$SECRET_KEY_PASSWORD" ]; then
+                echo "::error::RELEASE_KEYSTORE_BASE64 is set, but RELEASE_STORE_PASSWORD or RELEASE_KEY_PASSWORD is missing."
+                exit 1
+              fi
+              KEY_FILE="${{ runner.temp }}/release-upload-key.jks"
+              printf '%s' "$SECRET_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEY_FILE"
+              if [ -n "$SECRET_KEY_ALIAS" ] && [ "$SECRET_KEY_ALIAS" != "upload" ]; then
+                keytool -changealias -noprompt \
+                  -keystore "$KEY_FILE" \
+                  -storepass "$SECRET_STORE_PASSWORD" \
+                  -keypass "$SECRET_KEY_PASSWORD" \
+                  -alias "$SECRET_KEY_ALIAS" \
+                  -destalias upload
+              fi
+              {
+                echo "KEYSTORE_PATH=$KEY_FILE"
+                echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD"
+                echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD"
+              } >> "$GITHUB_ENV"
+              echo "Configured release signing from RELEASE_* repository secrets."
+            else
+              KEY_FILE="${{ runner.temp }}/ci-ephemeral-upload-key.jks"
+              PASS="nexo-ci-release-signing"
+              rm -f "$KEY_FILE"
+              keytool -genkeypair -noprompt \
+                -keystore "$KEY_FILE" \
+                -storetype PKCS12 \
+                -storepass "$PASS" \
+                -alias upload \
+                -keypass "$PASS" \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 3650 \
+                -dname "CN=Nexo Music CI, OU=CI, O=NexoMusic, C=US"
+              {
+                echo "KEYSTORE_PATH=$KEY_FILE"
+                echo "STORE_PASSWORD=$PASS"
+                echo "KEY_PASSWORD=$PASS"
+              } >> "$GITHUB_ENV"
+              echo "::notice::RELEASE_KEYSTORE_BASE64 secret is not set; generated an ephemeral CI keystore for release APK packaging."
+            fi
+          fi
+
       - name: Resolve version & provenance metadata
         id: meta
         run: |
