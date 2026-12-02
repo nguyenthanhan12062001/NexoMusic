@@ -76,6 +76,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,6 +165,11 @@ fun MiniAndNowPlayingContainer(
     var localBrightness by remember(savedPlayerBrightness) {
         mutableFloatStateOf(if (savedPlayerBrightness in 0.1f..1f) savedPlayerBrightness else 0.7f)
     }
+    val maxSystemVol = playbackState.maxSystemVolume.coerceAtLeast(1)
+    var isAdjustingVolume by remember { mutableStateOf(false) }
+    var localVolume by remember {
+        mutableFloatStateOf((playbackState.systemVolume.toFloat() / maxSystemVol).coerceIn(0f, 1f))
+    }
     var showBrightnessHud by remember { mutableStateOf(false) }
     var showVolumeHud by remember { mutableStateOf(false) }
     var hudHideJob by remember { mutableStateOf<Job?>(null) }
@@ -174,6 +180,21 @@ fun MiniAndNowPlayingContainer(
     var seekbarDraftMs by remember { mutableLongStateOf(0L) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+
+    val latestPlaybackState by rememberUpdatedState(playbackState)
+    val latestIsDraggingSeekbar by rememberUpdatedState(isDraggingSeekbar)
+    val latestIsAdjustingVolume by rememberUpdatedState(isAdjustingVolume)
+    val latestShowVolumeHud by rememberUpdatedState(showVolumeHud)
+
+    LaunchedEffect(playbackState.systemVolume, maxSystemVol, isAdjustingVolume, showVolumeHud) {
+        if (!isAdjustingVolume) {
+            val sysFrac = (playbackState.systemVolume.toFloat() / maxSystemVol).coerceIn(0f, 1f)
+            val roundedLocalStep = (localVolume * maxSystemVol).roundToInt().coerceIn(0, maxSystemVol)
+            if (roundedLocalStep != playbackState.systemVolume || !showVolumeHud) {
+                localVolume = sysFrac
+            }
+        }
+    }
 
     // Apply brightness to window only when Now Playing is open, restore automatic (-1f) when collapsed
     DisposableEffect(isExpanded, localBrightness, savedPlayerBrightness) {
@@ -394,13 +415,15 @@ fun MiniAndNowPlayingContainer(
                     modifier = Modifier
                         .fillMaxSize()
                         .alpha(fullAlpha)
-                        .pointerInput(track.id, isDraggingSeekbar) {
-                            if (isDraggingSeekbar) return@pointerInput
+                        .pointerInput(track.id) {
                             val touchSlop = viewConfig.touchSlop
                             val longPressMs = viewConfig.longPressTimeoutMillis
 
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                if (latestIsDraggingSeekbar || latestIsAdjustingVolume || down.isConsumed) {
+                                    return@awaitEachGesture
+                                }
                                 val startPos = down.position
                                 val zoneFraction = (startPos.x / size.width.toFloat()).coerceIn(0f, 1f)
                                 // Left < 0.30 = Brightness / Long-press Rewind 2x
@@ -415,11 +438,11 @@ fun MiniAndNowPlayingContainer(
                                 val longPressJob = if (isLeftZone || isRightZone) {
                                     scope.launch {
                                         delay(longPressMs)
-                                        if (mode == 0) {
+                                        if (mode == 0 && !latestIsDraggingSeekbar && !latestIsAdjustingVolume) {
                                             mode = 4
                                             val dir = if (isLeftZone) -1 else 1
                                             activeSeekDirection = dir
-                                            seekPreviewMs = playbackState.positionMs
+                                            seekPreviewMs = latestPlaybackState.positionMs
                                             while (activeSeekDirection == dir) {
                                                 val nextMs = (seekPreviewMs + dir * 1000L).coerceIn(0L, durationMs)
                                                 seekPreviewMs = nextMs
@@ -435,6 +458,10 @@ fun MiniAndNowPlayingContainer(
                                         val event = awaitPointerEvent(PointerEventPass.Main)
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                         if (!change.pressed) break
+                                        if (mode == 0 && (change.isConsumed || latestIsDraggingSeekbar || latestIsAdjustingVolume)) {
+                                            longPressJob?.cancel()
+                                            break
+                                        }
 
                                         val delta = change.positionChange()
                                         val totalDx = change.position.x - startPos.x
@@ -445,7 +472,14 @@ fun MiniAndNowPlayingContainer(
                                                 longPressJob?.cancel()
                                                 mode = when {
                                                     isLeftZone -> 2
-                                                    isRightZone -> 3
+                                                    isRightZone -> {
+                                                        isAdjustingVolume = true
+                                                        if (!latestShowVolumeHud) {
+                                                            val curState = latestPlaybackState
+                                                            localVolume = (curState.systemVolume.toFloat() / curState.maxSystemVolume.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                        }
+                                                        3
+                                                    }
                                                     totalDy > 0f -> 1
                                                     else -> -1 // ignore upward swipe in center
                                                 }
@@ -476,9 +510,9 @@ fun MiniAndNowPlayingContainer(
                                                 change.consume()
                                             }
                                             3 -> {
-                                                val currentVolFrac = playbackState.systemVolume.toFloat() / playbackState.maxSystemVolume.coerceAtLeast(1)
                                                 val step = -delta.y / (totalHeightPx * 0.5f)
-                                                onVolumeFractionChange((currentVolFrac + step).coerceIn(0f, 1f))
+                                                localVolume = (localVolume + step).coerceIn(0f, 1f)
+                                                onVolumeFractionChange(localVolume)
                                                 showVolumeHud = true
                                                 scheduleHudDismiss()
                                                 change.consume()
@@ -490,6 +524,9 @@ fun MiniAndNowPlayingContainer(
                                     }
                                 } finally {
                                     longPressJob?.cancel()
+                                    if (mode == 3) {
+                                        isAdjustingVolume = false
+                                    }
                                     if (activeSeekDirection != null) {
                                         activeSeekDirection = null
                                     }
@@ -636,6 +673,19 @@ fun MiniAndNowPlayingContainer(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(Modifier.height(6.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.surface.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.35f)),
+                            ) {
+                                Text(
+                                    text = track.formatLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.secondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                )
+                            }
                         }
 
                         // SeekBar + Time labels
@@ -804,10 +854,18 @@ fun MiniAndNowPlayingContainer(
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            val volFrac = (playbackState.systemVolume.toFloat() / playbackState.maxSystemVolume.coerceAtLeast(1)).coerceIn(0f, 1f)
                             Slider(
-                                value = volFrac,
-                                onValueChange = onVolumeFractionChange,
+                                value = localVolume,
+                                onValueChange = { newFrac ->
+                                    isAdjustingVolume = true
+                                    localVolume = newFrac.coerceIn(0f, 1f)
+                                    onVolumeFractionChange(localVolume)
+                                    showVolumeHud = true
+                                    scheduleHudDismiss()
+                                },
+                                onValueChangeFinished = {
+                                    isAdjustingVolume = false
+                                },
                                 colors = SliderDefaults.colors(
                                     thumbColor = cs.secondary,
                                     activeTrackColor = cs.primary,
@@ -845,11 +903,10 @@ fun MiniAndNowPlayingContainer(
                             .align(Alignment.CenterEnd)
                             .padding(end = 18.dp),
                     ) {
-                        val volFrac = (playbackState.systemVolume.toFloat() / playbackState.maxSystemVolume.coerceAtLeast(1)).coerceIn(0f, 1f)
                         VerticalControlHud(
                             icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                            fraction = volFrac,
-                            percentLabel = "${(volFrac * 100).roundToInt()}%",
+                            fraction = localVolume,
+                            percentLabel = "${(localVolume * 100).roundToInt()}%",
                         )
                     }
 
@@ -999,10 +1056,11 @@ private fun VerticalControlHud(
                     .background(cs.outline.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.BottomCenter,
             ) {
+                val barFrac = if (fraction <= 0f) 0f else fraction.coerceIn(0.04f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(fraction.coerceIn(0.04f, 1f))
+                        .fillMaxHeight(barFrac)
                         .clip(CircleShape)
                         .background(Brush.verticalGradient(listOf(cs.tertiary, cs.primary)))
                 )

@@ -24,7 +24,9 @@ class BalanceAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount != 2) {
+        val supportedEncoding = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
+            inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        if (!supportedEncoding || inputAudioFormat.channelCount != 2) {
             return AudioFormat.NOT_SET
         }
         return inputAudioFormat
@@ -45,13 +47,22 @@ class BalanceAudioProcessor : BaseAudioProcessor() {
         val leftGain = if (currentBalance <= 0f) 1f else (1f - currentBalance).coerceIn(0f, 1f)
         val rightGain = if (currentBalance >= 0f) 1f else (1f + currentBalance).coerceIn(0f, 1f)
 
-        while (inputBuffer.remaining() >= 4) {
-            val left = inputBuffer.short
-            val right = inputBuffer.short
-            val scaledLeft = (left * leftGain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-            val scaledRight = (right * rightGain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-            outBuffer.putShort(scaledLeft)
-            outBuffer.putShort(scaledRight)
+        if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            while (inputBuffer.remaining() >= 8) {
+                val left = (inputBuffer.float * leftGain).coerceIn(-1f, 1f)
+                val right = (inputBuffer.float * rightGain).coerceIn(-1f, 1f)
+                outBuffer.putFloat(left)
+                outBuffer.putFloat(right)
+            }
+        } else {
+            while (inputBuffer.remaining() >= 4) {
+                val left = inputBuffer.short
+                val right = inputBuffer.short
+                val scaledLeft = (left * leftGain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                val scaledRight = (right * rightGain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                outBuffer.putShort(scaledLeft)
+                outBuffer.putShort(scaledRight)
+            }
         }
         while (inputBuffer.hasRemaining()) {
             outBuffer.put(inputBuffer.get())

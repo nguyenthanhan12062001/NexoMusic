@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.AudioFormats
 import com.example.data.model.Track
 import com.example.player.NexoPlaybackService
 import com.example.ui.components.AlbumArtwork
@@ -350,7 +351,7 @@ private fun NexoRootContent(
                         listState = libraryListState,
                         bottomContentPadding = scrollBottomPadding,
                         onRequestAudioPermission = { audioPermissionLauncher.launch(audioPermission) },
-                        onImportAudio = { safAudioPickerLauncher.launch(arrayOf("audio/*")) },
+                        onImportAudio = { safAudioPickerLauncher.launch(AudioFormats.SAF_PICKER_MIME_TYPES) },
                         onScanDevice = {
                             if (hasAudioPermission) viewModel.scanDeviceLibrary()
                             else audioPermissionLauncher.launch(audioPermission)

@@ -2,9 +2,14 @@ package com.example.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.database.ContentObserver
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import kotlin.math.roundToInt
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -13,6 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.example.data.model.AudioFormats
 import com.example.data.model.EqualizerState
 import com.example.data.model.RepeatOption
 import com.example.data.model.Track
@@ -77,6 +83,22 @@ class PlaybackController(context: Context) {
         )
     )
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            refreshSystemVolume()
+        }
+    }
+
+    init {
+        runCatching {
+            appContext.contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI,
+                true,
+                volumeObserver,
+            )
+        }
+    }
 
     fun connect(initialCatalog: List<Track>) {
         updateCatalog(initialCatalog)
@@ -192,6 +214,8 @@ class PlaybackController(context: Context) {
 
     private fun itemToTrack(item: MediaItem): Track {
         val meta = item.mediaMetadata
+        val uriStr = item.localConfiguration?.uri?.toString().orEmpty()
+        val mime = item.localConfiguration?.mimeType
         return Track(
             id = item.mediaId,
             title = meta.title?.toString() ?: "Unknown Track",
@@ -199,8 +223,10 @@ class PlaybackController(context: Context) {
             album = meta.albumTitle?.toString() ?: "Single",
             genre = "Offline Audio",
             durationMs = 180_000L,
-            uriString = item.localConfiguration?.uri?.toString().orEmpty(),
+            uriString = uriStr,
             artworkUri = meta.artworkUri?.toString(),
+            mimeType = mime,
+            formatLabel = AudioFormats.resolveFormatLabel(mime, uriStr),
         )
     }
 
@@ -309,15 +335,24 @@ class PlaybackController(context: Context) {
 
     fun setMusicVolumeFraction(fraction: Float) {
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val target = (fraction.coerceIn(0f, 1f) * maxVol).toInt().coerceIn(0, maxVol)
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        _state.update { it.copy(systemVolume = target, maxSystemVolume = maxVol) }
+        val target = (fraction.coerceIn(0f, 1f) * maxVol).roundToInt().coerceIn(0, maxVol)
+        val currentActual = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (currentActual != target) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
+        _state.update {
+            if (it.systemVolume == target && it.maxSystemVolume == maxVol) it
+            else it.copy(systemVolume = target, maxSystemVolume = maxVol)
+        }
     }
 
     fun refreshSystemVolume() {
         val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        _state.update { it.copy(systemVolume = cur, maxSystemVolume = max) }
+        _state.update {
+            if (it.systemVolume == cur && it.maxSystemVolume == max) it
+            else it.copy(systemVolume = cur, maxSystemVolume = max)
+        }
     }
 
     fun syncEqualizer(eqState: EqualizerState) {
@@ -385,6 +420,7 @@ class PlaybackController(context: Context) {
     }
 
     fun release() {
+        runCatching { appContext.contentResolver.unregisterContentObserver(volumeObserver) }
         progressJob?.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null

@@ -13,6 +13,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.RecentlyPlayedEntity
 import com.example.data.local.UserSettingsData
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AudioFormats
 import com.example.data.model.AudioQualityOption
 import com.example.data.model.EqPreset
 import com.example.data.model.EqualizerState
@@ -44,6 +45,11 @@ class NexoRepository(context: Context) {
         db.importedTrackDao().observeImportedTracks(),
     ) { deviceTracks, importedEntities ->
         val imported = importedEntities.map { e ->
+            val format = if (e.formatLabel.isNotBlank() && e.formatLabel != "AUDIO") {
+                e.formatLabel
+            } else {
+                AudioFormats.resolveFormatLabel(e.mimeType, e.uriString)
+            }
             Track(
                 id = e.id,
                 title = e.title,
@@ -55,6 +61,8 @@ class NexoRepository(context: Context) {
                 artworkResName = "img_album_vinyl_night",
                 isBuiltInSample = false,
                 dateAddedSec = e.addedAt / 1000L,
+                mimeType = e.mimeType,
+                formatLabel = format,
             )
         }
         val builtIn = libraryRepo.builtInTracks()

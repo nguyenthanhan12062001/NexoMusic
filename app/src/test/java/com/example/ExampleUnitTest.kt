@@ -3,6 +3,7 @@ package com.example
 import com.example.data.local.DiscoveryFeature
 import com.example.data.local.OnboardingDiscoveryState
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AudioFormats
 import com.example.data.model.BuiltInEqPresets
 import com.example.data.model.EqualizerState
 import com.example.data.model.PlaylistArtworkType
@@ -186,5 +187,28 @@ class ExampleUnitTest {
         assertFalse(shouldTriggerSplashExit(isAppReady = false, entranceComplete = true))
         assertFalse(shouldTriggerSplashExit(isAppReady = true, entranceComplete = false))
         assertTrue(shouldTriggerSplashExit(isAppReady = true, entranceComplete = true))
+    }
+
+    @Test
+    fun `audio formats detect lossless and lossy extensions and container mimes`() {
+        assertTrue(AudioFormats.isSupportedAudio(null, "song.flac"))
+        assertTrue(AudioFormats.isSupportedAudio(null, "track.opus"))
+        assertTrue(AudioFormats.isSupportedAudio(null, "demo.m4a"))
+        assertTrue(AudioFormats.isSupportedAudio(null, "studio.wav"))
+        assertTrue(AudioFormats.isSupportedAudio(null, "voice.aac"))
+        assertTrue(AudioFormats.isSupportedAudio("application/ogg", "unknown"))
+        assertTrue(AudioFormats.isSupportedAudio("application/x-flac", "unknown"))
+        assertTrue(AudioFormats.isSupportedAudio("video/webm", "audio.webm"))
+        assertFalse(AudioFormats.isSupportedAudio("image/jpeg", "cover.jpg"))
+
+        assertEquals("FLAC", AudioFormats.resolveFormatLabel("application/x-flac", "album_01.flac"))
+        assertEquals("OPUS", AudioFormats.resolveFormatLabel("application/ogg", "voice_01.opus"))
+        assertEquals("OGG", AudioFormats.resolveFormatLabel("application/ogg", null))
+        assertEquals("WAV", AudioFormats.resolveFormatLabel(null, "master.wav"))
+        assertEquals("M4A", AudioFormats.resolveFormatLabel("audio/mp4", "chill.m4a"))
+        assertEquals("MKA", AudioFormats.resolveFormatLabel("audio/x-matroska", "live.mka"))
+        assertEquals("ALAC", AudioFormats.resolveFormatLabel(null, "lossless.alac"))
+        assertEquals("AIFF", AudioFormats.resolveFormatLabel(null, "studio.aiff"))
+        assertEquals("MP3", AudioFormats.resolveFormatLabel("audio/mpeg", "song.mp3"))
     }
 }

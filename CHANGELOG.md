@@ -2,6 +2,14 @@
 
 ## Stable Releases
 
+### [1.1.0] (versionCode: 3) — STABLE — 2026-12-02
+- Tag: `v1.1.0`
+- Added multi-format music scanning, SAF import, and Media3 playback for FLAC, WAV, ALAC, AIFF, M4A, AAC, OGG, OPUS, MKA, WEBM, WMA, AMR, AC3, MIDI, 3GP, and MP3 with track format badges
+- Fixed Now Playing right-edge volume swipe gesture for smooth continuous 0%-100% adjustment and live hardware volume sync
+- Added animated splash screen with official Nexo Music emblem and async startup readiness coordination
+- Added first-launch 3-page onboarding and contextual feature discovery coachmarks
+- Completed dynamic theme switching across all screens including Equalizer, Now Playing, and edge-to-edge system bars
+
 ### [1.0.0] (versionCode: 1) — STABLE — 2026-12-02
 - Tag: `v1.0.0`
 - Dark Fantasy Glassmorphism UI for Library, Playlist, Settings, and Now Playing

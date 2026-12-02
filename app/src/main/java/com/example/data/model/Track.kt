@@ -12,6 +12,8 @@ data class Track(
     val artworkUri: String? = null,
     val isBuiltInSample: Boolean = false,
     val dateAddedSec: Long = 0L,
+    val mimeType: String? = null,
+    val formatLabel: String = "MP3",
 )
 
 enum class RepeatOption {

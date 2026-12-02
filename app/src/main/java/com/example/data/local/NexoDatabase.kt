@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,8 @@ data class ImportedTrackEntity(
     val durationMs: Long,
     val uriString: String,
     val addedAt: Long = System.currentTimeMillis(),
+    val mimeType: String? = null,
+    val formatLabel: String = "AUDIO",
 )
 
 @Dao
@@ -148,7 +151,7 @@ interface ImportedTrackDao {
         RecentlyPlayedEntity::class,
         ImportedTrackEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class NexoDatabase : RoomDatabase() {
@@ -160,6 +163,13 @@ abstract class NexoDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: NexoDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE imported_tracks ADD COLUMN mimeType TEXT")
+                db.execSQL("ALTER TABLE imported_tracks ADD COLUMN formatLabel TEXT NOT NULL DEFAULT 'AUDIO'")
+            }
+        }
 
         fun getInstance(context: Context): NexoDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -174,6 +184,7 @@ abstract class NexoDatabase : RoomDatabase() {
                 NexoDatabase::class.java,
                 "nexo_music.db",
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(
                     object : Callback() {
                         override fun onCreate(sqliteDb: SupportSQLiteDatabase) {

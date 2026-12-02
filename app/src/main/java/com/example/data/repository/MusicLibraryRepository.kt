@@ -5,10 +5,12 @@ import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.example.R
 import com.example.data.local.ImportedTrackEntity
+import com.example.data.model.AudioFormats
 import com.example.data.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,7 +73,7 @@ class MusicLibraryRepository(private val context: Context) {
 
     suspend fun scanDeviceAudio(): List<Track> = withContext(Dispatchers.IO) {
         val result = mutableListOf<Track>()
-        val projection = arrayOf(
+        val projectionList = mutableListOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
@@ -79,8 +81,25 @@ class MusicLibraryRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.MIME_TYPE,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.IS_MUSIC,
         )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 2000"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            projectionList.add(MediaStore.Audio.Media.GENRE)
+        }
+        val projection = projectionList.toTypedArray()
+
+        // Include non-IS_MUSIC audio files (e.g. FLAC, WAV, OPUS, OGG, M4A, MKA in Downloads/folders)
+        // while excluding system ringtones, alarms, and notification tones.
+        val selection = buildString {
+            append("${MediaStore.Audio.Media.DURATION} > 2000 AND ")
+            append("(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR (")
+            append("${MediaStore.Audio.Media.IS_RINGTONE} == 0 AND ")
+            append("${MediaStore.Audio.Media.IS_ALARM} == 0 AND ")
+            append("${MediaStore.Audio.Media.IS_NOTIFICATION} == 0")
+            append("))")
+        }
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
 
         runCatching {
@@ -98,6 +117,12 @@ class MusicLibraryRepository(private val context: Context) {
                 val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
+                val displayNameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                val isMusicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC)
+                val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                } else -1
 
                 val artworkPool = listOf(
                     "img_album_cat_headphones",
@@ -107,16 +132,30 @@ class MusicLibraryRepository(private val context: Context) {
                 )
 
                 while (cursor.moveToNext()) {
+                    val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                    val displayName = if (displayNameCol >= 0) cursor.getString(displayNameCol) else null
+                    val isMusic = if (isMusicCol >= 0) cursor.getInt(isMusicCol) else 1
+                    val duration = cursor.getLong(durationCol).coerceAtLeast(1000L)
+
+                    if (isMusic == 0 && (!AudioFormats.isSupportedAudio(mimeType, displayName) || duration <= 4000L)) {
+                        continue
+                    }
+
                     val id = cursor.getLong(idCol)
-                    val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Untitled Track"
+                    val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() }
+                        ?: displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+                        ?: "Untitled Track"
                     val rawArtist = cursor.getString(artistCol)
                     val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") {
                         "Unknown Artist"
                     } else rawArtist
                     val album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() } ?: "Single"
                     val albumId = cursor.getLong(albumIdCol)
-                    val duration = cursor.getLong(durationCol).coerceAtLeast(1000L)
                     val dateAdded = cursor.getLong(dateCol)
+                    val formatLabel = AudioFormats.resolveFormatLabel(mimeType, displayName)
+                    val rawGenre = if (genreCol >= 0) cursor.getString(genreCol) else null
+                    val genre = rawGenre?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                        ?: "Offline $formatLabel"
 
                     val contentUri = ContentUris.withAppendedId(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -133,13 +172,15 @@ class MusicLibraryRepository(private val context: Context) {
                             title = title,
                             artist = artist,
                             album = album,
-                            genre = "Offline MP3",
+                            genre = genre,
                             durationMs = duration,
                             uriString = contentUri.toString(),
                             artworkResName = artworkPool[(id % artworkPool.size).toInt()],
                             artworkUri = albumArtUri.toString(),
                             isBuiltInSample = false,
                             dateAddedSec = dateAdded,
+                            mimeType = mimeType,
+                            formatLabel = formatLabel,
                         )
                     )
                 }
@@ -149,49 +190,66 @@ class MusicLibraryRepository(private val context: Context) {
     }
 
     suspend fun extractMetadataFromUri(uri: Uri): ImportedTrackEntity? = withContext(Dispatchers.IO) {
+        val fullDisplayName = queryDisplayName(uri)
+        val resolverMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val formatLabel = AudioFormats.resolveFormatLabel(resolverMime, fullDisplayName ?: uri.toString())
+
         val retriever = MediaMetadataRetriever()
-        return@withContext try {
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var genre: String? = null
+        var durationMs: Long? = null
+        var retrieverSucceeded = false
+
+        try {
             retriever.setDataSource(context, uri)
-            val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            retrieverSucceeded = true
+            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 ?.takeIf { it.isNotBlank() }
-                ?: queryDisplayName(uri)
-                ?: "Imported Audio"
-            val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 ?.takeIf { it.isNotBlank() }
-                ?: "Unknown Artist"
-            val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 ?.takeIf { it.isNotBlank() }
-                ?: "Imported"
-            val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+            genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.takeIf { it.isNotBlank() }
-                ?: "Offline Audio"
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
+                ?.takeIf { it > 0L }
                 ?.coerceAtLeast(1000L)
-                ?: 180_000L
-            ImportedTrackEntity(
-                id = "imp_${uri.toString().hashCode().toUInt()}",
-                title = title,
-                artist = artist,
-                album = album,
-                genre = genre,
-                durationMs = durationMs,
-                uriString = uri.toString(),
-            )
         } catch (_: Exception) {
-            null
+            retrieverSucceeded = false
         } finally {
             runCatching { retriever.release() }
         }
+
+        // Some formats (e.g. Opus/Ogg, MKA/WebM, certain FLAC/ALAC/MIDI files) may fail MediaMetadataRetriever
+        // even though Media3 ExoPlayer decodes them cleanly. Fall back when URI is readable and audio-compatible.
+        if (!retrieverSucceeded) {
+            val isAudio = AudioFormats.isSupportedAudio(resolverMime, fullDisplayName ?: uri.toString())
+            if (!isAudio || !isUriReadable(uri.toString())) {
+                return@withContext null
+            }
+        }
+
+        ImportedTrackEntity(
+            id = "imp_${uri.toString().hashCode().toUInt()}",
+            title = title ?: fullDisplayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Imported Audio",
+            artist = artist ?: "Unknown Artist",
+            album = album ?: "Imported",
+            genre = genre ?: "Offline $formatLabel",
+            durationMs = durationMs ?: 0L,
+            uriString = uri.toString(),
+            mimeType = resolverMime,
+            formatLabel = formatLabel,
+        )
     }
 
     private fun queryDisplayName(uri: Uri): String? {
         return runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { c ->
-                    if (c.moveToFirst()) {
-                        c.getString(0)?.substringBeforeLast('.')
-                    } else null
+                    if (c.moveToFirst()) c.getString(0) else null
                 }
         }.getOrNull()
     }

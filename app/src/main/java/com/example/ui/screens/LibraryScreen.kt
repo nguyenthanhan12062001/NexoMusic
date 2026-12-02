@@ -640,7 +640,7 @@ fun TrackRowItem(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${track.artist} • ${formatDuration(track.durationMs)}",
+                    text = "${track.artist} • ${track.formatLabel} • ${formatDuration(track.durationMs)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
