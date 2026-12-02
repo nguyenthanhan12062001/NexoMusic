@@ -1,0 +1,20 @@
+name: "Setup Nexo Android CI Environment"
+description: "Configures JDK 17, Python 3, and Gradle caching matching the project's existing toolchain without upgrading versions."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: "temurin"
+        java-version: "17"
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: false
+
+    - name: Verify Python 3 availability
+      shell: bash
+      run: python3 --version

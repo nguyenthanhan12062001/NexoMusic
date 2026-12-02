@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">คลังเพลง</string>
+    <string name="nav_playlist">เพลย์ลิสต์</string>
+    <string name="nav_settings">ตั้งค่า</string>
+    <string name="banner_title">เสียงเพลงอยู่ข้างคุณ
+เสมอ</string>
+    <string name="banner_subtitle">♪ ไม่ต้องใช้อินเทอร์เน็ต ♪</string>
+    <string name="section_your_library">คลังเพลงของคุณ</string>
+    <string name="section_recently_played">เล่นล่าสุด</string>
+    <string name="action_see_all">ดูทั้งหมด</string>
+    <string name="category_all_songs">เพลงทั้งหมด</string>
+    <string name="category_artists">ศิลปิน</string>
+    <string name="category_albums">อัลบั้ม</string>
+    <string name="category_genres">แนวเพลง</string>
+    <string name="header_playlist">เพลย์ลิสต์</string>
+    <string name="btn_create_playlist">สร้างเพลย์ลิสต์ใหม่</string>
+    <string name="header_settings">ตั้งค่า</string>
+    <string name="settings_section_playback">การเล่นเพลง</string>
+    <string name="settings_quality_title">คุณภาพเสียง</string>
+    <string name="quality_high">เน้นคุณภาพสูง</string>
+    <string name="settings_shuffle_title">เล่นแบบสุ่ม</string>
+    <string name="settings_repeat_title">เล่นซ้ำ</string>
+    <string name="repeat_none">ไม่เล่นซ้ำ</string>
+    <string name="repeat_all">เล่นซ้ำทั้งหมด</string>
+    <string name="repeat_one">เล่นซ้ำเพลงเดียว</string>
+    <string name="settings_section_appearance">รูปลักษณ์</string>
+    <string name="settings_theme_title">ธีม</string>
+    <string name="theme_system">อัตโนมัติ (ตามระบบ)</string>
+    <string name="settings_brightness_title">ความสว่างหน้าจอ</string>
+    <string name="settings_section_language">ภาษา</string>
+    <string name="settings_language_title">ภาษาของแอป</string>
+    <string name="language_system_default">ค่าเริ่มต้นระบบ</string>
+    <string name="settings_section_audio">ระบบเสียง</string>
+    <string name="settings_open_equalizer">อีควอไลเซอร์ขั้นสูง</string>
+    <string name="settings_section_about">เกี่ยวกับ</string>
+    <string name="eq_title">อีควอไลเซอร์</string>
+    <string name="eq_master_toggle">เปิดใช้อีควอไลเซอร์</string>
+    <string name="eq_presets_title">พรีเซ็ตเสียง</string>
+    <string name="eq_custom_presets_title">พรีเซ็ตที่บันทึกไว้</string>
+    <string name="eq_save_preset">บันทึกพรีเซ็ต</string>
+    <string name="eq_bass_booster">เพิ่มเสียงเบส</string>
+    <string name="eq_virtualizer">เสียงรอบทิศทาง</string>
+    <string name="eq_reverb">เสียงก้อง</string>
+    <string name="eq_balance">สมดุลซ้าย/ขวา</string>
+    <string name="now_playing_queue">คิวถัดไป</string>
+    <string name="now_playing_volume">ระดับเสียง</string>
+    <string name="now_playing_brightness">ความสว่าง</string>
+    <string name="action_reset">รีเซ็ต</string>
+    <string name="action_cancel">ยกเลิก</string>
+    <string name="action_save">บันทึก</string>
+    <string name="action_delete">ลบ</string>
+</resources>

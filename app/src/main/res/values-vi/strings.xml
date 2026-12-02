@@ -1,0 +1,179 @@
+<resources>
+    <string name="app_name">Nexo Music</string>
+    <string name="app_tagline">MP3 Offline • Dark Fantasy</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_library">Thư viện</string>
+    <string name="nav_playlist">Playlist</string>
+    <string name="nav_settings">Cài đặt</string>
+
+    <!-- Common Actions & Content Descriptions -->
+    <string name="action_search">Tìm kiếm</string>
+    <string name="action_more_options">Tùy chọn khác</string>
+    <string name="action_see_all">Xem tất cả</string>
+    <string name="action_play">Phát</string>
+    <string name="action_pause">Tạm dừng</string>
+    <string name="action_next">Bài tiếp</string>
+    <string name="action_previous">Bài trước</string>
+    <string name="action_collapse">Thu nhỏ</string>
+    <string name="action_cancel">Hủy</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_create">Tạo</string>
+    <string name="action_rename">Đổi tên</string>
+    <string name="action_delete">Xóa</string>
+    <string name="action_reset">Đặt lại</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_import_audio">Nhập file MP3 / Âm thanh</string>
+    <string name="action_scan_device">Quét nhạc trên máy</string>
+    <string name="action_add_to_playlist">Thêm vào playlist</string>
+    <string name="action_remove_from_playlist">Xóa khỏi playlist</string>
+    <string name="action_play_all">Phát tất cả</string>
+    <string name="action_stop_playback">Dừng phát nhạc</string>
+    <string name="cd_app_logo">Logo Nexo Music</string>
+    <string name="cd_album_art">Ảnh bìa album</string>
+
+    <!-- Library Screen -->
+    <string name="banner_title">Âm nhạc luôn\nbên bạn</string>
+    <string name="banner_subtitle">♪ Không cần Internet ♪</string>
+    <string name="section_your_library">Thư viện của bạn</string>
+    <string name="section_recently_played">Gần đây phát</string>
+    <string name="category_all_songs">Tất cả bài hát</string>
+    <string name="category_artists">Nghệ sĩ</string>
+    <string name="category_albums">Album</string>
+    <string name="category_genres">Thể loại</string>
+    <string name="count_songs_format">%1$d bài</string>
+    <string name="count_items_format">%1$d mục</string>
+    <string name="empty_library_title">Chưa tìm thấy bài hát</string>
+    <string name="empty_library_subtitle">Hãy cấp quyền âm thanh hoặc nhập file MP3 từ bộ nhớ thiết bị.</string>
+    <string name="scanning_music">Đang quét nhạc offline…</string>
+    <string name="permission_audio_prompt">Cấp quyền âm thanh để quét nhạc MP3 offline</string>
+    <string name="permission_grant">Cho phép</string>
+    <string name="search_songs_hint">Tìm bài hát, nghệ sĩ, album…</string>
+
+    <!-- Playlist Screen -->
+    <string name="header_playlist">Playlist</string>
+    <string name="btn_create_playlist">Tạo playlist mới</string>
+    <string name="dialog_create_playlist_title">Tạo playlist mới</string>
+    <string name="dialog_rename_playlist_title">Đổi tên playlist</string>
+    <string name="dialog_delete_playlist_title">Xóa playlist</string>
+    <string name="dialog_delete_playlist_msg">Bạn có chắc muốn xóa \"%1$s\"?</string>
+    <string name="hint_playlist_name">Tên playlist</string>
+    <string name="playlist_empty_songs">Playlist này chưa có bài hát nào.</string>
+    <string name="playlist_add_songs">Thêm bài hát</string>
+    <string name="msg_playlist_created">Đã tạo playlist</string>
+    <string name="msg_playlist_deleted">Đã xóa playlist</string>
+    <string name="msg_added_to_playlist">Đã thêm vào \"%1$s\"</string>
+    <string name="msg_imported_count">Đã nhập %1$d bài hát</string>
+    <string name="msg_track_unreadable">Tệp nhạc không tồn tại hoặc không đọc được, đã bỏ qua.</string>
+
+    <!-- Settings Screen -->
+    <string name="header_settings">Cài đặt</string>
+    <string name="settings_search_hint">Tìm cài đặt…</string>
+    <string name="settings_section_playback">Phát nhạc</string>
+    <string name="settings_quality_title">Chất lượng phát nhạc</string>
+    <string name="quality_high">Ưu tiên chất lượng cao</string>
+    <string name="quality_balanced">Cân bằng</string>
+    <string name="quality_saver">Tiết kiệm bộ nhớ</string>
+    <string name="settings_shuffle_title">Phát ngẫu nhiên</string>
+    <string name="settings_repeat_title">Lặp lại bài hát</string>
+    <string name="repeat_none">Không lặp</string>
+    <string name="repeat_all">Lặp toàn bộ</string>
+    <string name="repeat_one">Lặp một bài</string>
+
+    <string name="settings_section_appearance">Giao diện</string>
+    <string name="settings_theme_title">Chủ đề giao diện</string>
+    <string name="theme_system">Tự động (Theo hệ thống)</string>
+    <string name="theme_dark_fantasy">Tím Dark Fantasy</string>
+    <string name="theme_midnight">Đen Midnight AMOLED</string>
+    <string name="theme_sakura_aurora">Ánh hồng Sakura</string>
+    <string name="theme_light_fantasy">Pastel Sáng Dịu</string>
+    <string name="settings_brightness_title">Độ sáng giao diện</string>
+
+    <string name="settings_section_language">Ngôn ngữ</string>
+    <string name="settings_language_title">Ngôn ngữ ứng dụng</string>
+    <string name="language_system_default">Mặc định hệ thống</string>
+    <string name="language_search_hint">Tìm ngôn ngữ…</string>
+    <string name="language_suggest_title">Chuyển ngôn ngữ?</string>
+    <string name="language_suggest_body">Thiết bị đang dùng %1$s. Bạn có muốn dùng ngôn ngữ này cho Nexo Music không?</string>
+    <string name="language_use_suggested">Dùng %1$s</string>
+    <string name="language_keep_english">Giữ Tiếng Anh</string>
+
+    <string name="settings_section_audio">Xử lý âm thanh</string>
+    <string name="settings_open_equalizer">Equalizer nâng cao</string>
+    <string name="settings_open_equalizer_sub">EQ 10 dải tần, Bass Boost, Virtualizer &amp; Reverb</string>
+
+    <string name="settings_section_about">Giới thiệu</string>
+    <string name="about_developer_name">Nguyen Thanh An</string>
+    <string name="about_app_description">Nexo Music là ứng dụng nghe nhạc MP3 offline với phong cách Dark Fantasy kết hợp Glassmorphism, điều khiển cử chỉ mượt mà, phát nhạc nền Media3 và bộ xử lý âm thanh Equalizer 10 dải tần thực thụ.</string>
+    <string name="about_version_format">Phiên bản %1$s (%2$d) • %3$s</string>
+
+    <!-- Now Playing & Gestures -->
+    <string name="now_playing_queue">Danh sách chờ</string>
+    <string name="now_playing_volume">Âm lượng</string>
+    <string name="now_playing_brightness">Độ sáng</string>
+    <string name="now_playing_seek_2x_forward">Tua tới 2x</string>
+    <string name="now_playing_seek_2x_backward">Tua ngược 2x</string>
+    <string name="now_playing_equalizer">Equalizer</string>
+    <string name="now_playing_empty_track">Chọn một bài hát để phát</string>
+    <string name="queue_empty">Hàng đợi đang trống</string>
+    <string name="gesture_hint_caption">Vuốt xuống để thu nhỏ • Nhấn giữ hai bên tua 2x • Vuốt dọc chỉnh sáng/âm lượng</string>
+
+    <!-- Equalizer -->
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_master_toggle">Bật Equalizer</string>
+    <string name="eq_presets_title">Preset âm thanh</string>
+    <string name="eq_custom_presets_title">Preset tùy chỉnh</string>
+    <string name="eq_save_preset">Lưu Preset</string>
+    <string name="eq_overwrite_preset">Ghi đè</string>
+    <string name="eq_restore_defaults">Khôi phục mặc định</string>
+    <string name="eq_bass_booster">Bass Booster</string>
+    <string name="eq_virtualizer">Virtualizer</string>
+    <string name="eq_reverb">Reverb</string>
+    <string name="eq_balance">Cân bằng trái / phải</string>
+    <string name="eq_balance_left">Trái</string>
+    <string name="eq_balance_center">Giữa</string>
+    <string name="eq_balance_right">Phải</string>
+    <string name="eq_not_supported">Phần cứng thiết bị không hỗ trợ hiệu ứng này</string>
+    <string name="eq_hw_active">AudioEffect thực tế đang hoạt động</string>
+    <string name="eq_hw_pending">Phát nhạc để gắn phiên AudioEffect phần cứng</string>
+    <string name="eq_preset_name_hint">Tên preset</string>
+    <string name="eq_dialog_save_title">Lưu cấu hình Preset</string>
+    <string name="eq_dialog_rename_title">Đổi tên Preset</string>
+    <string name="eq_dialog_delete_msg">Xóa preset tùy chỉnh \"%1$s\"?</string>
+    <string name="reverb_none">Không vang</string>
+    <string name="reverb_small_room">Phòng nhỏ</string>
+    <string name="reverb_medium_room">Phòng vừa</string>
+    <string name="reverb_large_hall">Hội trường lớn</string>
+    <string name="reverb_plate">Âm vang Plate</string>
+
+    <!-- First-Launch Onboarding & Feature Discovery -->
+    <string name="onboarding_skip_intro">Bỏ qua</string>
+    <string name="onboarding_next">Tiếp theo</string>
+    <string name="onboarding_start_exploring">Bắt đầu khám phá</string>
+    <string name="onboarding_step_format">%1$d / %2$d</string>
+
+    <string name="onboarding_page1_title">Chào mừng đến Nexo Music</string>
+    <string name="onboarding_page1_body">Không gian nghe nhạc MP3 offline phong cách Dark Fantasy. Quét nhạc trên máy, quản lý playlist cá nhân và đổi chủ đề giao diện tùy thích mà không cần Internet.</string>
+    <string name="onboarding_page2_title">Điều khiển cử chỉ thông minh</string>
+    <string name="onboarding_page2_body">Vuốt xuống giữa màn hình để thu nhỏ trình phát, vuốt dọc hai bên để chỉnh Độ sáng và Âm lượng, nhấn giữ hai bên để tua 2x, hoặc vuốt ảnh bìa để chuyển bài.</string>
+    <string name="onboarding_page3_title">Âm thanh chuyên sâu &amp; Phát nhạc nền</string>
+    <string name="onboarding_page3_body">Tinh chỉnh Equalizer 10 dải tần thực tế, Bass Boost, Reverb và cân bằng Trái/Phải trong khi nhạc vẫn phát mượt trên màn hình khóa và tai nghe.</string>
+
+    <string name="discovery_badge">Gợi ý tính năng</string>
+    <string name="discovery_got_it">Đã hiểu</string>
+    <string name="discovery_skip_all">Bỏ qua tất cả</string>
+
+    <string name="discovery_library_title">Thư viện nhạc Offline</string>
+    <string name="discovery_library_body">Nhấn Quét nhạc hoặc Nhập MP3 để tải bài hát từ thiết bị, duyệt theo danh mục hoặc chạm vào bài hát bất kỳ để phát ngay.</string>
+    <string name="discovery_miniplayer_title">MiniPlayer &amp; Mở trình phát</string>
+    <string name="discovery_miniplayer_body">Chạm vào thanh nhạc hoặc vuốt lên để mở màn hình Now Playing đầy đủ. Nút Phát/Tạm dừng và Bài tiếp hoạt động trực tiếp tại đây.</string>
+    <string name="discovery_playlist_title">Tạo Playlist theo phong cách riêng</string>
+    <string name="discovery_playlist_body">Tạo danh sách phát với biểu tượng tùy chọn, thêm hoặc sắp xếp bài hát yêu thích và phát toàn bộ chỉ với một chạm.</string>
+    <string name="discovery_now_playing_title">Vùng cử chỉ trên Now Playing</string>
+    <string name="discovery_zone_left">Bên trái: Vuốt chỉnh Sáng • Giữ tua ngược 2x</string>
+    <string name="discovery_zone_center">Chính giữa: Vuốt xuống để thu nhỏ</string>
+    <string name="discovery_zone_right">Bên phải: Vuốt Âm lượng • Giữ tua tới 2x</string>
+    <string name="discovery_zone_cover">Ảnh bìa: Vuốt trái/phải để đổi bài</string>
+    <string name="discovery_equalizer_title">Equalizer 10 dải tần phần cứng</string>
+    <string name="discovery_equalizer_body">Kéo từng thanh tần số, chọn nhanh 14 preset có sẵn hoặc lưu cấu hình riêng cùng Bass Boost, Virtualizer, Reverb và Cân bằng L/R.</string>
+</resources>

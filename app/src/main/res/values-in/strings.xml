@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">Perpustakaan</string>
+    <string name="nav_playlist">Playlist</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="banner_title">Musik selalu
+bersamamu</string>
+    <string name="banner_subtitle">♪ Tanpa Internet ♪</string>
+    <string name="section_your_library">Perpustakaanmu</string>
+    <string name="section_recently_played">Baru Diputar</string>
+    <string name="action_see_all">Lihat semua</string>
+    <string name="category_all_songs">Semua Lagu</string>
+    <string name="category_artists">Artis</string>
+    <string name="category_albums">Album</string>
+    <string name="category_genres">Genre</string>
+    <string name="header_playlist">Playlist</string>
+    <string name="btn_create_playlist">Buat playlist baru</string>
+    <string name="header_settings">Pengaturan</string>
+    <string name="settings_section_playback">Pemutaran</string>
+    <string name="settings_quality_title">Kualitas Pemutaran</string>
+    <string name="quality_high">Prioritas Kualitas Tinggi</string>
+    <string name="settings_shuffle_title">Acak</string>
+    <string name="settings_repeat_title">Ulangi Lagu</string>
+    <string name="repeat_none">Tidak Ulangi</string>
+    <string name="repeat_all">Ulangi Semua</string>
+    <string name="repeat_one">Ulangi Satu</string>
+    <string name="settings_section_appearance">Tampilan</string>
+    <string name="settings_theme_title">Tema</string>
+    <string name="theme_system">Otomatis (Sistem)</string>
+    <string name="settings_brightness_title">Kecerahan Layar</string>
+    <string name="settings_section_language">Bahasa</string>
+    <string name="settings_language_title">Bahasa Aplikasi</string>
+    <string name="language_system_default">Default Sistem</string>
+    <string name="settings_section_audio">Mesin Audio</string>
+    <string name="settings_open_equalizer">Equalizer Lanjutan</string>
+    <string name="settings_section_about">Tentang</string>
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_master_toggle">Aktifkan Equalizer</string>
+    <string name="eq_presets_title">Preset Suara</string>
+    <string name="eq_custom_presets_title">Preset Kustom</string>
+    <string name="eq_save_preset">Simpan Preset</string>
+    <string name="eq_bass_booster">Bass Booster</string>
+    <string name="eq_virtualizer">Virtualizer</string>
+    <string name="eq_reverb">Reverb</string>
+    <string name="eq_balance">Keseimbangan Audio</string>
+    <string name="now_playing_queue">Antrean Berikutnya</string>
+    <string name="now_playing_volume">Volume</string>
+    <string name="now_playing_brightness">Kecerahan</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_delete">Hapus</string>
+</resources>

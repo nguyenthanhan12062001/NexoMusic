@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">Bibliothèque</string>
+    <string name="nav_playlist">Playlists</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="banner_title">La musique toujours
+avec vous</string>
+    <string name="banner_subtitle">♪ Sans Internet ♪</string>
+    <string name="section_your_library">Votre bibliothèque</string>
+    <string name="section_recently_played">Écoutés récemment</string>
+    <string name="action_see_all">Tout voir</string>
+    <string name="category_all_songs">Titres</string>
+    <string name="category_artists">Artistes</string>
+    <string name="category_albums">Albums</string>
+    <string name="category_genres">Genres</string>
+    <string name="header_playlist">Playlists</string>
+    <string name="btn_create_playlist">Créer une playlist</string>
+    <string name="header_settings">Paramètres</string>
+    <string name="settings_section_playback">Lecture</string>
+    <string name="settings_quality_title">Qualité audio</string>
+    <string name="quality_high">Haute qualité prioritaire</string>
+    <string name="settings_shuffle_title">Lecture aléatoire</string>
+    <string name="settings_repeat_title">Répéter le titre</string>
+    <string name="repeat_none">Ne pas répéter</string>
+    <string name="repeat_all">Tout répéter</string>
+    <string name="repeat_one">Répéter un titre</string>
+    <string name="settings_section_appearance">Apparence</string>
+    <string name="settings_theme_title">Thème</string>
+    <string name="theme_system">Automatique (Système)</string>
+    <string name="settings_brightness_title">Luminosité</string>
+    <string name="settings_section_language">Langue</string>
+    <string name="settings_language_title">Langue de l\'application</string>
+    <string name="language_system_default">Langue du système</string>
+    <string name="settings_section_audio">Moteur audio</string>
+    <string name="settings_open_equalizer">Égaliseur avancé</string>
+    <string name="settings_section_about">À propos</string>
+    <string name="eq_title">Égaliseur</string>
+    <string name="eq_master_toggle">Activer l\'égaliseur</string>
+    <string name="eq_presets_title">Préréglages</string>
+    <string name="eq_custom_presets_title">Préréglages perso</string>
+    <string name="eq_save_preset">Enregistrer</string>
+    <string name="eq_bass_booster">Amplification des basses</string>
+    <string name="eq_virtualizer">Virtualiseur</string>
+    <string name="eq_reverb">Réverbération</string>
+    <string name="eq_balance">Balance audio</string>
+    <string name="now_playing_queue">File d\'attente</string>
+    <string name="now_playing_volume">Volume</string>
+    <string name="now_playing_brightness">Luminosité</string>
+    <string name="action_reset">Réinitialiser</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="action_save">Enregistrer</string>
+    <string name="action_delete">Supprimer</string>
+</resources>

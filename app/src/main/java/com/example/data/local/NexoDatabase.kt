@@ -1,0 +1,226 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val artworkType: String,
+    val isBuiltIn: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "playlist_tracks", primaryKeys = ["playlistId", "trackId"])
+data class PlaylistTrackCrossRef(
+    val playlistId: Long,
+    val trackId: String,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+data class PlaylistWithCountRow(
+    val id: Long,
+    val name: String,
+    val artworkType: String,
+    val isBuiltIn: Boolean,
+    val trackCount: Int,
+)
+
+@Entity(tableName = "custom_eq_presets")
+data class CustomEqPresetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val bandsCsv: String,
+    val bassBoostStrength: Int,
+    val virtualizerStrength: Int,
+    val reverbPresetName: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "recently_played")
+data class RecentlyPlayedEntity(
+    @PrimaryKey val trackId: String,
+    val playedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "imported_tracks")
+data class ImportedTrackEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val genre: String,
+    val durationMs: Long,
+    val uriString: String,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Dao
+interface PlaylistDao {
+    @Query(
+        """
+        SELECT p.id, p.name, p.artworkType, p.isBuiltIn, COUNT(pt.trackId) AS trackCount
+        FROM playlists p
+        LEFT JOIN playlist_tracks pt ON p.id = pt.playlistId
+        GROUP BY p.id
+        ORDER BY p.isBuiltIn DESC, p.createdAt ASC
+        """
+    )
+    fun observePlaylistsWithCounts(): Flow<List<PlaylistWithCountRow>>
+
+    @Query("SELECT trackId FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY addedAt ASC")
+    fun observeTrackIdsForPlaylist(playlistId: Long): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("UPDATE playlists SET name = :newName WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, newName: String)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: Long)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun clearPlaylistTracks(playlistId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTrackToPlaylist(crossRef: PlaylistTrackCrossRef)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: String)
+}
+
+@Dao
+interface CustomEqPresetDao {
+    @Query("SELECT * FROM custom_eq_presets ORDER BY updatedAt DESC")
+    fun observeCustomPresets(): Flow<List<CustomEqPresetEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPreset(preset: CustomEqPresetEntity): Long
+
+    @Query("UPDATE custom_eq_presets SET name = :newName, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun renamePreset(id: Long, newName: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM custom_eq_presets WHERE id = :id")
+    suspend fun deletePreset(id: Long)
+
+    @Query("DELETE FROM custom_eq_presets")
+    suspend fun clearAll()
+}
+
+@Dao
+interface RecentlyPlayedDao {
+    @Query("SELECT trackId FROM recently_played ORDER BY playedAt DESC LIMIT 20")
+    fun observeRecentTrackIds(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun recordPlayed(entry: RecentlyPlayedEntity)
+}
+
+@Dao
+interface ImportedTrackDao {
+    @Query("SELECT * FROM imported_tracks ORDER BY addedAt DESC")
+    fun observeImportedTracks(): Flow<List<ImportedTrackEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertImported(track: ImportedTrackEntity)
+}
+
+@Database(
+    entities = [
+        PlaylistEntity::class,
+        PlaylistTrackCrossRef::class,
+        CustomEqPresetEntity::class,
+        RecentlyPlayedEntity::class,
+        ImportedTrackEntity::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+abstract class NexoDatabase : RoomDatabase() {
+    abstract fun playlistDao(): PlaylistDao
+    abstract fun customEqPresetDao(): CustomEqPresetDao
+    abstract fun recentlyPlayedDao(): RecentlyPlayedDao
+    abstract fun importedTrackDao(): ImportedTrackDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: NexoDatabase? = null
+
+        fun getInstance(context: Context): NexoDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: buildDatabase(context.applicationContext).also { INSTANCE = it }
+            }
+        }
+
+        private fun buildDatabase(appContext: Context): NexoDatabase {
+            lateinit var db: NexoDatabase
+            db = Room.databaseBuilder(
+                appContext,
+                NexoDatabase::class.java,
+                "nexo_music.db",
+            )
+                .addCallback(
+                    object : Callback() {
+                        override fun onCreate(sqliteDb: SupportSQLiteDatabase) {
+                            super.onCreate(sqliteDb)
+                            CoroutineScope(Dispatchers.IO).launch {
+                                seedDefaultPlaylists(db)
+                            }
+                        }
+                    }
+                )
+                .build()
+            return db
+        }
+
+        private suspend fun seedDefaultPlaylists(db: NexoDatabase) {
+            val playlistDao = db.playlistDao()
+            val recentDao = db.recentlyPlayedDao()
+
+            val p1 = playlistDao.insertPlaylist(
+                PlaylistEntity(name = "Yêu thích", artworkType = "HEART_PINK", isBuiltIn = true, createdAt = 1)
+            )
+            val p2 = playlistDao.insertPlaylist(
+                PlaylistEntity(name = "Nhạc Chill", artworkType = "STAR_YELLOW", isBuiltIn = true, createdAt = 2)
+            )
+            val p3 = playlistDao.insertPlaylist(
+                PlaylistEntity(name = "Buổi Sáng Vui Vẻ", artworkType = "LEAF_GREEN", isBuiltIn = true, createdAt = 3)
+            )
+            val p4 = playlistDao.insertPlaylist(
+                PlaylistEntity(name = "Thư Giãn", artworkType = "MOON_PURPLE", isBuiltIn = true, createdAt = 4)
+            )
+            val p5 = playlistDao.insertPlaylist(
+                PlaylistEntity(name = "Workout", artworkType = "HEADPHONES_INDIGO", isBuiltIn = true, createdAt = 5)
+            )
+
+            // Seed tracks into starter playlists so tapping any playlist shows playable songs right away
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p1, "sample_better_days"))
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p1, "sample_sakura_twilight"))
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p2, "sample_midnight_vinyl"))
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p2, "sample_better_days"))
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p3, "sample_starry_meadow"))
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p4, "sample_sakura_twilight"))
+            playlistDao.addTrackToPlaylist(PlaylistTrackCrossRef(p5, "sample_midnight_vinyl"))
+
+            recentDao.recordPlayed(RecentlyPlayedEntity("sample_better_days", System.currentTimeMillis() - 1000))
+            recentDao.recordPlayed(RecentlyPlayedEntity("sample_sakura_twilight", System.currentTimeMillis() - 2000))
+            recentDao.recordPlayed(RecentlyPlayedEntity("sample_midnight_vinyl", System.currentTimeMillis() - 3000))
+            recentDao.recordPlayed(RecentlyPlayedEntity("sample_starry_meadow", System.currentTimeMillis() - 4000))
+        }
+    }
+}

@@ -1,0 +1,241 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppThemeMode
+import com.example.data.model.AudioQualityOption
+import com.example.data.model.EqualizerState
+import com.example.data.model.RepeatOption
+import com.example.data.model.ReverbPresetOption
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.nexoDataStore: DataStore<Preferences> by preferencesDataStore(name = "nexo_prefs")
+
+data class UserSettingsData(
+    val shuffleEnabled: Boolean = true,
+    val repeatOption: RepeatOption = RepeatOption.NONE,
+    val audioQuality: AudioQualityOption = AudioQualityOption.HIGH_PRIORITY,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM_AUTO,
+    val uiBrightness: Float = 1.0f,
+    val playerBrightness: Float = -1f, // -1f = auto/system window default
+    val languageTag: String = "", // "" = System Default
+    val firstLaunchSuggestedShown: Boolean = false,
+)
+
+data class PlaybackSnapshot(
+    val lastTrackId: String? = null,
+    val lastPositionMs: Long = 0L,
+    val queueIds: List<String> = emptyList(),
+)
+
+enum class DiscoveryFeature {
+    LIBRARY,
+    MINI_PLAYER,
+    PLAYLIST,
+    NOW_PLAYING_GESTURES,
+    EQUALIZER,
+}
+
+data class OnboardingDiscoveryState(
+    val onboardingCompleted: Boolean = false,
+    val discoveredLibrary: Boolean = false,
+    val discoveredMiniPlayer: Boolean = false,
+    val discoveredPlaylist: Boolean = false,
+    val discoveredNowPlaying: Boolean = false,
+    val discoveredEqualizer: Boolean = false,
+)
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val SHUFFLE = booleanPreferencesKey("shuffle_enabled")
+        val REPEAT = stringPreferencesKey("repeat_option")
+        val QUALITY = stringPreferencesKey("audio_quality")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val UI_BRIGHTNESS = floatPreferencesKey("ui_brightness")
+        val PLAYER_BRIGHTNESS = floatPreferencesKey("player_brightness")
+        val LANGUAGE_TAG = stringPreferencesKey("language_tag")
+        val FIRST_LAUNCH_LANG_SHOWN = booleanPreferencesKey("first_launch_lang_shown")
+
+        val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
+        val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
+        val LAST_QUEUE_IDS = stringPreferencesKey("last_queue_ids")
+
+        val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val EQ_BANDS_CSV = stringPreferencesKey("eq_bands_csv")
+        val EQ_PRESET_ID = stringPreferencesKey("eq_preset_id")
+        val BASS_ENABLED = booleanPreferencesKey("bass_enabled")
+        val BASS_STRENGTH = intPreferencesKey("bass_strength")
+        val VIRT_ENABLED = booleanPreferencesKey("virt_enabled")
+        val VIRT_STRENGTH = intPreferencesKey("virt_strength")
+        val REVERB_ENABLED = booleanPreferencesKey("reverb_enabled")
+        val REVERB_PRESET = stringPreferencesKey("reverb_preset")
+        val AUDIO_BALANCE = floatPreferencesKey("audio_balance")
+
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val DISCOVERED_LIBRARY = booleanPreferencesKey("discovered_library")
+        val DISCOVERED_MINI_PLAYER = booleanPreferencesKey("discovered_mini_player")
+        val DISCOVERED_PLAYLIST = booleanPreferencesKey("discovered_playlist")
+        val DISCOVERED_NOW_PLAYING = booleanPreferencesKey("discovered_now_playing")
+        val DISCOVERED_EQUALIZER = booleanPreferencesKey("discovered_equalizer")
+    }
+
+    val settingsFlow: Flow<UserSettingsData> = context.nexoDataStore.data.map { prefs ->
+        UserSettingsData(
+            shuffleEnabled = prefs[Keys.SHUFFLE] ?: true,
+            repeatOption = runCatching {
+                RepeatOption.valueOf(prefs[Keys.REPEAT] ?: RepeatOption.NONE.name)
+            }.getOrDefault(RepeatOption.NONE),
+            audioQuality = runCatching {
+                AudioQualityOption.valueOf(prefs[Keys.QUALITY] ?: AudioQualityOption.HIGH_PRIORITY.name)
+            }.getOrDefault(AudioQualityOption.HIGH_PRIORITY),
+            themeMode = runCatching {
+                AppThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM_AUTO.name)
+            }.getOrDefault(AppThemeMode.SYSTEM_AUTO),
+            uiBrightness = (prefs[Keys.UI_BRIGHTNESS] ?: 1.0f).coerceIn(0.35f, 1.0f),
+            playerBrightness = prefs[Keys.PLAYER_BRIGHTNESS] ?: -1f,
+            languageTag = prefs[Keys.LANGUAGE_TAG] ?: "",
+            firstLaunchSuggestedShown = prefs[Keys.FIRST_LAUNCH_LANG_SHOWN] ?: false,
+        )
+    }
+
+    val equalizerFlow: Flow<EqualizerState> = context.nexoDataStore.data.map { prefs ->
+        val bands = prefs[Keys.EQ_BANDS_CSV]
+            ?.split(",")
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.takeIf { it.size == 10 }
+            ?: List(10) { 0 }
+        val reverb = runCatching {
+            ReverbPresetOption.valueOf(prefs[Keys.REVERB_PRESET] ?: ReverbPresetOption.NONE.name)
+        }.getOrDefault(ReverbPresetOption.NONE)
+
+        EqualizerState(
+            enabled = prefs[Keys.EQ_ENABLED] ?: false,
+            bandLevelsMb = bands,
+            selectedPresetId = prefs[Keys.EQ_PRESET_ID] ?: "normal",
+            bassBoostEnabled = prefs[Keys.BASS_ENABLED] ?: false,
+            bassBoostStrength = (prefs[Keys.BASS_STRENGTH] ?: 0).coerceIn(0, 900),
+            virtualizerEnabled = prefs[Keys.VIRT_ENABLED] ?: false,
+            virtualizerStrength = (prefs[Keys.VIRT_STRENGTH] ?: 0).coerceIn(0, 1000),
+            reverbEnabled = prefs[Keys.REVERB_ENABLED] ?: false,
+            reverbPreset = reverb,
+            balance = (prefs[Keys.AUDIO_BALANCE] ?: 0f).coerceIn(-1f, 1f),
+        )
+    }
+
+    val onboardingDiscoveryFlow: Flow<OnboardingDiscoveryState> = context.nexoDataStore.data.map { prefs ->
+        OnboardingDiscoveryState(
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            discoveredLibrary = prefs[Keys.DISCOVERED_LIBRARY] ?: false,
+            discoveredMiniPlayer = prefs[Keys.DISCOVERED_MINI_PLAYER] ?: false,
+            discoveredPlaylist = prefs[Keys.DISCOVERED_PLAYLIST] ?: false,
+            discoveredNowPlaying = prefs[Keys.DISCOVERED_NOW_PLAYING] ?: false,
+            discoveredEqualizer = prefs[Keys.DISCOVERED_EQUALIZER] ?: false,
+        )
+    }
+
+    suspend fun getPlaybackSnapshot(): PlaybackSnapshot {
+        val prefs = context.nexoDataStore.data.first()
+        val ids = prefs[Keys.LAST_QUEUE_IDS]
+            ?.split("|")
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+        return PlaybackSnapshot(
+            lastTrackId = prefs[Keys.LAST_TRACK_ID],
+            lastPositionMs = prefs[Keys.LAST_POSITION_MS] ?: 0L,
+            queueIds = ids,
+        )
+    }
+
+    suspend fun savePlaybackSnapshot(trackId: String?, positionMs: Long, queueIds: List<String>) {
+        context.nexoDataStore.edit { prefs ->
+            if (trackId != null) prefs[Keys.LAST_TRACK_ID] = trackId else prefs.remove(Keys.LAST_TRACK_ID)
+            prefs[Keys.LAST_POSITION_MS] = positionMs.coerceAtLeast(0L)
+            prefs[Keys.LAST_QUEUE_IDS] = queueIds.joinToString("|")
+        }
+    }
+
+    suspend fun setShuffle(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.SHUFFLE] = enabled }
+    }
+
+    suspend fun setRepeat(option: RepeatOption) {
+        context.nexoDataStore.edit { it[Keys.REPEAT] = option.name }
+    }
+
+    suspend fun setAudioQuality(option: AudioQualityOption) {
+        context.nexoDataStore.edit { it[Keys.QUALITY] = option.name }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.nexoDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setUiBrightness(value: Float) {
+        context.nexoDataStore.edit { it[Keys.UI_BRIGHTNESS] = value.coerceIn(0.35f, 1.0f) }
+    }
+
+    suspend fun setPlayerBrightness(value: Float) {
+        context.nexoDataStore.edit { it[Keys.PLAYER_BRIGHTNESS] = value }
+    }
+
+    suspend fun setLanguageTag(tag: String) {
+        context.nexoDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
+    }
+
+    suspend fun markFirstLaunchSuggestionShown() {
+        context.nexoDataStore.edit { it[Keys.FIRST_LAUNCH_LANG_SHOWN] = true }
+    }
+
+    suspend fun saveEqualizerState(state: EqualizerState) {
+        context.nexoDataStore.edit { prefs ->
+            prefs[Keys.EQ_ENABLED] = state.enabled
+            prefs[Keys.EQ_BANDS_CSV] = state.bandLevelsMb.joinToString(",")
+            prefs[Keys.EQ_PRESET_ID] = state.selectedPresetId
+            prefs[Keys.BASS_ENABLED] = state.bassBoostEnabled
+            prefs[Keys.BASS_STRENGTH] = state.bassBoostStrength.coerceIn(0, 900)
+            prefs[Keys.VIRT_ENABLED] = state.virtualizerEnabled
+            prefs[Keys.VIRT_STRENGTH] = state.virtualizerStrength.coerceIn(0, 1000)
+            prefs[Keys.REVERB_ENABLED] = state.reverbEnabled
+            prefs[Keys.REVERB_PRESET] = state.reverbPreset.name
+            prefs[Keys.AUDIO_BALANCE] = state.balance.coerceIn(-1f, 1f)
+        }
+    }
+
+    suspend fun completeOnboarding() {
+        context.nexoDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = true }
+    }
+
+    suspend fun markFeatureDiscovered(feature: DiscoveryFeature) {
+        context.nexoDataStore.edit { prefs ->
+            when (feature) {
+                DiscoveryFeature.LIBRARY -> prefs[Keys.DISCOVERED_LIBRARY] = true
+                DiscoveryFeature.MINI_PLAYER -> prefs[Keys.DISCOVERED_MINI_PLAYER] = true
+                DiscoveryFeature.PLAYLIST -> prefs[Keys.DISCOVERED_PLAYLIST] = true
+                DiscoveryFeature.NOW_PLAYING_GESTURES -> prefs[Keys.DISCOVERED_NOW_PLAYING] = true
+                DiscoveryFeature.EQUALIZER -> prefs[Keys.DISCOVERED_EQUALIZER] = true
+            }
+        }
+    }
+
+    suspend fun skipAllOnboardingAndDiscovery() {
+        context.nexoDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.DISCOVERED_LIBRARY] = true
+            prefs[Keys.DISCOVERED_MINI_PLAYER] = true
+            prefs[Keys.DISCOVERED_PLAYLIST] = true
+            prefs[Keys.DISCOVERED_NOW_PLAYING] = true
+            prefs[Keys.DISCOVERED_EQUALIZER] = true
+        }
+    }
+}

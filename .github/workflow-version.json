@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "workflowVersion": "1.0.0",
+  "workflowTagPrefix": "ci-workflow-v",
+  "minCompatibleAppVersionCode": 1,
+  "breakingChangePolicy": "Increment MAJOR version in workflowVersion when changing workflow inputs, outputs, secrets, or release semantics.",
+  "trackedPaths": [
+    ".github/workflows/",
+    ".github/actions/",
+    ".github/workflow-version.json",
+    "scripts/ci/"
+  ],
+  "workflows": {
+    "ci-validate.yml": {
+      "role": "validation",
+      "version": "1.0.0",
+      "requiresFullHistory": true
+    },
+    "workflow-lifecycle-check.yml": {
+      "role": "workflow-governance",
+      "version": "1.0.0",
+      "requiresFullHistory": true
+    },
+    "reusable-android-build.yml": {
+      "role": "reusable-build",
+      "version": "1.0.0",
+      "inputs": ["channel", "build_type"]
+    },
+    "build.yml": {
+      "role": "build",
+      "version": "1.0.0"
+    },
+    "release.yml": {
+      "role": "release",
+      "version": "1.0.0",
+      "channels": ["stable", "beta"]
+    }
+  },
+  "history": [
+    {
+      "workflowVersion": "1.0.0",
+      "changeType": "minor",
+      "date": "2026-12-02",
+      "summary": "Initial modular GitHub Actions CI, validation, reusable build, channel-isolated release, and workflow lifecycle tracking."
+    }
+  ]
+}

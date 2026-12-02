@@ -1,0 +1,36 @@
+name: CI Validation
+
+on:
+  push:
+    branches: ["main", "beta", "develop"]
+  pull_request:
+    branches: ["main", "beta", "develop"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Versions, Workflows & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Android CI environment
+        uses: ./.github/actions/setup-android-env
+
+      - name: Validate version.json & Git history integrity
+        run: python3 scripts/ci/validate_versions.py --version-file version.json --require-git-history
+
+      - name: Validate GitHub workflow lifecycle & YAML
+        run: python3 scripts/ci/workflow_lifecycle.py --check
+
+      - name: Run Gradle version validation & unit tests
+        run: ./gradlew :app:validateAppVersion -PrequireGitHistory=true :app:testDebugUnitTest

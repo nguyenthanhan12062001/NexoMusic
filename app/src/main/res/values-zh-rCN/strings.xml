@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">音乐库</string>
+    <string name="nav_playlist">播放列表</string>
+    <string name="nav_settings">设置</string>
+    <string name="banner_title">音乐常伴
+你的左右</string>
+    <string name="banner_subtitle">♪ 无需网络连接 ♪</string>
+    <string name="section_your_library">你的音乐库</string>
+    <string name="section_recently_played">最近播放</string>
+    <string name="action_see_all">查看全部</string>
+    <string name="category_all_songs">全部歌曲</string>
+    <string name="category_artists">艺术家</string>
+    <string name="category_albums">专辑</string>
+    <string name="category_genres">流派</string>
+    <string name="header_playlist">播放列表</string>
+    <string name="btn_create_playlist">新建播放列表</string>
+    <string name="header_settings">设置</string>
+    <string name="settings_section_playback">播放</string>
+    <string name="settings_quality_title">播放音质</string>
+    <string name="quality_high">优先高音质</string>
+    <string name="settings_shuffle_title">随机播放</string>
+    <string name="settings_repeat_title">循环模式</string>
+    <string name="repeat_none">不循环</string>
+    <string name="repeat_all">列表循环</string>
+    <string name="repeat_one">单曲循环</string>
+    <string name="settings_section_appearance">外观</string>
+    <string name="settings_theme_title">主题</string>
+    <string name="theme_system">自动（跟随系统）</string>
+    <string name="settings_brightness_title">界面亮度</string>
+    <string name="settings_section_language">语言</string>
+    <string name="settings_language_title">应用语言</string>
+    <string name="language_system_default">跟随系统</string>
+    <string name="settings_section_audio">音频引擎</string>
+    <string name="settings_open_equalizer">专业均衡器</string>
+    <string name="settings_section_about">关于</string>
+    <string name="eq_title">均衡器</string>
+    <string name="eq_master_toggle">开启均衡器</string>
+    <string name="eq_presets_title">音效预设</string>
+    <string name="eq_custom_presets_title">自定义预设</string>
+    <string name="eq_save_preset">保存预设</string>
+    <string name="eq_bass_booster">低音增强</string>
+    <string name="eq_virtualizer">环绕声场</string>
+    <string name="eq_reverb">混响</string>
+    <string name="eq_balance">左右声道平衡</string>
+    <string name="now_playing_queue">播放队列</string>
+    <string name="now_playing_volume">音量</string>
+    <string name="now_playing_brightness">亮度</string>
+    <string name="action_reset">重置</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+</resources>

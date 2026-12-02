@@ -1,0 +1,90 @@
+name: Release Nexo Music
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Target release channel (stable or beta)"
+        required: true
+        default: "beta"
+        type: choice
+        options:
+          - stable
+          - beta
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Release Gate Validation
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.check.outputs.tag_name }}
+      version_name: ${{ steps.check.outputs.version_name }}
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version.json & workflow lifecycle
+        run: |
+          python3 scripts/ci/validate_versions.py --version-file version.json --require-git-history
+          python3 scripts/ci/workflow_lifecycle.py --check
+
+      - name: Prevent duplicate release tag
+        id: check
+        run: |
+          TAG=$(python3 -c "import json; print(json.load(open('version.json'))['${{ inputs.channel }}']['tag'])")
+          VN=$(python3 -c "import json; print(json.load(open('version.json'))['${{ inputs.channel }}']['versionName'])")
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "ERROR: Tag $TAG already exists. Bump versionCode/versionName before releasing." >&2
+            exit 1
+          fi
+          echo "tag_name=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VN" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/reusable-android-build.yml
+    with:
+      channel: ${{ inputs.channel }}
+      build_type: "release"
+
+  publish:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release artifacts & provenance
+        uses: actions/download-artifact@v4
+        with:
+          name: nexo-music-${{ inputs.channel }}-release-${{ needs.validate.outputs.version_name }}
+          path: release-assets
+
+      - name: Generate channel-isolated release notes
+        run: python3 scripts/ci/generate_changelog.py --version-file version.json --channel ${{ inputs.channel }} --output RELEASE_NOTES.md
+
+      - name: Create Git tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.validate.outputs.tag_name }}"
+          IS_BETA=$([ "${{ inputs.channel }}" = "beta" ] && echo "true" || echo "false")
+          MAKE_LATEST=$([ "${{ inputs.channel }}" = "stable" ] && echo "true" || echo "false")
+          git tag -a "$TAG" -m "Nexo Music ${{ inputs.channel }} ${{ needs.validate.outputs.version_name }}"
+          git push origin "$TAG"
+          if [ "$IS_BETA" = "true" ]; then
+            gh release create "$TAG" release-assets/**/* --title "Nexo Music $TAG (Beta)" --notes-file RELEASE_NOTES.md --prerelease --latest=false
+          else
+            gh release create "$TAG" release-assets/**/* --title "Nexo Music $TAG" --notes-file RELEASE_NOTES.md --latest="$MAKE_LATEST"
+          fi

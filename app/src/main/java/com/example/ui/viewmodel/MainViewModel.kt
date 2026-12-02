@@ -1,0 +1,514 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.NexoApplication
+import com.example.R
+import com.example.data.local.DiscoveryFeature
+import com.example.data.local.OnboardingDiscoveryState
+import com.example.data.local.UserSettingsData
+import com.example.data.model.AppThemeMode
+import com.example.data.model.AudioQualityOption
+import com.example.data.model.BuiltInEqPresets
+import com.example.data.model.EqPreset
+import com.example.data.model.EqualizerState
+import com.example.data.model.Playlist
+import com.example.data.model.PlaylistArtworkType
+import com.example.data.model.RepeatOption
+import com.example.data.model.ReverbPresetOption
+import com.example.data.model.Track
+import com.example.localization.AppLanguageOption
+import com.example.localization.LanguageManager
+import com.example.player.PlaybackUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class LibraryCategoryFilter {
+    ALL_SONGS,
+    ARTISTS,
+    ALBUMS,
+    GENRES,
+    RECENTLY_PLAYED,
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val nexoApp = application as NexoApplication
+    private val repository = nexoApp.repository
+    private val controller = nexoApp.playbackController
+
+    private val _selectedCategory = MutableStateFlow<LibraryCategoryFilter?>(null)
+    val selectedCategory: StateFlow<LibraryCategoryFilter?> = _selectedCategory.asStateFlow()
+
+    private val _selectedPlaylistId = MutableStateFlow<Long?>(null)
+    val selectedPlaylistId: StateFlow<Long?> = _selectedPlaylistId.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val _suggestedLanguage = MutableStateFlow<AppLanguageOption?>(null)
+    val suggestedLanguage: StateFlow<AppLanguageOption?> = _suggestedLanguage.asStateFlow()
+
+    private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val uiMessages: SharedFlow<String> = _uiMessages.asSharedFlow()
+
+    val allTracks: StateFlow<List<Track>> = repository.allTracksFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
+    )
+
+    val playlists: StateFlow<List<Playlist>> = repository.playlistsFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
+    )
+
+    val settings: StateFlow<UserSettingsData> = repository.settingsFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        UserSettingsData(),
+    )
+
+    val discoveryState: StateFlow<OnboardingDiscoveryState?> = repository.onboardingDiscoveryFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        null,
+    )
+
+    val customEqPresets: StateFlow<List<EqPreset>> = repository.customEqPresetsFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
+    )
+
+    val playbackState: StateFlow<PlaybackUiState> = controller.state
+
+    val equalizerState: StateFlow<EqualizerState> = combine(
+        repository.equalizerFlow,
+        controller.state,
+    ) { saved, pb ->
+        saved.copy(
+            minLevelMb = pb.eqCapabilities.minMb,
+            maxLevelMb = pb.eqCapabilities.maxMb,
+            eqSupported = pb.eqCapabilities.eqSupported,
+            bassBoostSupported = pb.eqCapabilities.bassSupported,
+            virtualizerSupported = pb.eqCapabilities.virtSupported,
+            virtualizerStrengthSupported = pb.eqCapabilities.virtStrengthSupported,
+            reverbSupported = pb.eqCapabilities.reverbSupported,
+            hardwareAttached = pb.eqCapabilities.hardwareAttached,
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        EqualizerState(),
+    )
+
+    val recentlyPlayedTracks: StateFlow<List<Track>> = combine(
+        repository.recentTrackIdsFlow,
+        allTracks,
+    ) { recentIds, tracks ->
+        val map = tracks.associateBy { it.id }
+        val resolved = recentIds.mapNotNull { map[it] }
+        if (resolved.isNotEmpty()) resolved else tracks
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
+    )
+
+    private val _isAppReady = MutableStateFlow(false)
+    val isAppReady: StateFlow<Boolean> = _isAppReady.asStateFlow()
+
+    private val _splashDismissed = MutableStateFlow(false)
+    val splashDismissed: StateFlow<Boolean> = _splashDismissed.asStateFlow()
+
+    private var startupTriggered = false
+    private var restoredOnce = false
+
+    init {
+        // Keep PlaybackController catalog synchronized whenever imported/device tracks change later
+        viewModelScope.launch {
+            allTracks.collect { tracks ->
+                if (tracks.isNotEmpty() && _isAppReady.value) {
+                    controller.updateCatalog(tracks)
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs essential startup initialization off the Main Thread exactly once per ViewModel lifetime.
+     * Survives configuration changes without repeating work or re-triggering the Splash Screen.
+     */
+    fun startStartupIfNeeded(hasAudioPermission: Boolean) {
+        if (startupTriggered) return
+        startupTriggered = true
+
+        viewModelScope.launch {
+            val (initialSettings, initialEq, initialTracks) = withContext(Dispatchers.IO) {
+                val settingsDeferred = async { repository.settingsFlow.first() }
+                val discoveryDeferred = async { repository.onboardingDiscoveryFlow.first() }
+                val eqDeferred = async { repository.equalizerFlow.first() }
+                if (hasAudioPermission) {
+                    runCatching { repository.refreshDeviceAudio() }
+                }
+                val tracks = repository.allTracksFlow.first { it.isNotEmpty() }
+                val s = settingsDeferred.await()
+                discoveryDeferred.await()
+                val eq = eqDeferred.await()
+                Triple(s, eq, tracks)
+            }
+
+            // Ensure saved locale is applied if AppCompat autoStoreLocales hasn't populated it yet
+            if (initialSettings.languageTag.isNotEmpty() &&
+                androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty
+            ) {
+                LanguageManager.applyLanguageTag(initialSettings.languageTag)
+            }
+
+            controller.connectAndAwait(initialTracks, timeoutMs = 1400L)
+            if (!restoredOnce) {
+                restoredOnce = true
+                restoreLastSession(
+                    tracks = initialTracks,
+                    settings = initialSettings,
+                    eqState = initialEq,
+                )
+            }
+
+            if (!initialSettings.firstLaunchSuggestedShown && initialSettings.languageTag.isEmpty()) {
+                val match = LanguageManager.findSupportedMatchForSystem()
+                if (match != null && match.tag != "en") {
+                    _suggestedLanguage.value = match
+                } else {
+                    withContext(Dispatchers.IO) { repository.markFirstLaunchSuggestionShown() }
+                }
+            }
+
+            _isAppReady.value = true
+        }
+    }
+
+    fun markSplashDismissed() {
+        _splashDismissed.value = true
+    }
+
+    private suspend fun restoreLastSession(
+        tracks: List<Track>,
+        settings: UserSettingsData,
+        eqState: EqualizerState,
+    ) {
+        val snap = withContext(Dispatchers.IO) { repository.getPlaybackSnapshot() }
+        val byId = tracks.associateBy { it.id }
+        val restoredQueue = snap.queueIds.mapNotNull { byId[it] }
+            .filter { repository.isTrackPlayable(it) }
+            .ifEmpty { tracks }
+        val startId = snap.lastTrackId?.takeIf { id -> restoredQueue.any { it.id == id } }
+            ?: restoredQueue.firstOrNull()?.id
+        controller.restoreSessionPaused(
+            queue = restoredQueue,
+            startTrackId = startId,
+            startPositionMs = snap.lastPositionMs,
+            shuffle = settings.shuffleEnabled,
+            repeat = settings.repeatOption,
+        )
+        controller.syncEqualizer(eqState)
+    }
+
+    fun scanDeviceLibrary() {
+        viewModelScope.launch {
+            _isScanning.value = true
+            repository.refreshDeviceAudio()
+            _isScanning.value = false
+        }
+    }
+
+    fun importAudioFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val added = repository.importAudioUris(uris)
+            if (added > 0) {
+                _uiMessages.tryEmit(nexoApp.getString(R.string.msg_imported_count, added))
+            }
+        }
+    }
+
+    fun observePlaylistTracks(playlistId: Long) = combine(
+        repository.observePlaylistTrackIds(playlistId),
+        allTracks,
+    ) { ids, tracks ->
+        val map = tracks.associateBy { it.id }
+        ids.mapNotNull { map[it] }
+    }
+
+    fun playTrack(track: Track, contextQueue: List<Track> = allTracks.value) {
+        val validQueue = contextQueue.filter { repository.isTrackPlayable(it) }
+        if (!repository.isTrackPlayable(track)) {
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_track_unreadable))
+            val fallback = validQueue.firstOrNull()
+            if (fallback != null) {
+                controller.playQueue(validQueue, 0)
+            }
+            return
+        }
+        val queueToUse = if (validQueue.any { it.id == track.id }) validQueue else listOf(track) + validQueue
+        val idx = queueToUse.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        controller.playQueue(queueToUse, idx)
+    }
+
+    fun playFromQueueIndex(index: Int) = controller.playFromQueueIndex(index)
+    fun togglePlayPause() = controller.togglePlayPause()
+    fun skipNext() = controller.skipNext()
+    fun skipPrevious() = controller.skipPreviousSmart()
+    fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
+    fun stopPlayback() = controller.stopAndDismissService()
+    fun setMusicVolumeFraction(fraction: Float) = controller.setMusicVolumeFraction(fraction)
+    fun refreshSystemVolume() = controller.refreshSystemVolume()
+
+    fun toggleShuffle() {
+        viewModelScope.launch {
+            val next = !playbackState.value.shuffleEnabled
+            controller.setShuffle(next)
+            repository.setShuffle(next)
+        }
+    }
+
+    fun setRepeatOption(option: RepeatOption) {
+        viewModelScope.launch {
+            controller.setRepeat(option)
+            repository.setRepeat(option)
+        }
+    }
+
+    fun cycleRepeatOption() {
+        val next = when (playbackState.value.repeatOption) {
+            RepeatOption.NONE -> RepeatOption.ALL
+            RepeatOption.ALL -> RepeatOption.ONE
+            RepeatOption.ONE -> RepeatOption.NONE
+        }
+        setRepeatOption(next)
+    }
+
+    fun setAudioQuality(option: AudioQualityOption) {
+        viewModelScope.launch { repository.setAudioQuality(option) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setUiBrightness(value: Float) {
+        viewModelScope.launch { repository.setUiBrightness(value) }
+    }
+
+    fun setPlayerBrightness(value: Float) {
+        viewModelScope.launch { repository.setPlayerBrightness(value) }
+    }
+
+    fun selectLanguage(tag: String) {
+        viewModelScope.launch {
+            repository.setLanguageTag(tag)
+            repository.markFirstLaunchSuggestionShown()
+            _suggestedLanguage.value = null
+            LanguageManager.applyLanguageTag(tag)
+        }
+    }
+
+    fun dismissLanguageSuggestion(keepEnglish: Boolean) {
+        viewModelScope.launch {
+            repository.markFirstLaunchSuggestionShown()
+            if (keepEnglish) {
+                repository.setLanguageTag("en")
+                LanguageManager.applyLanguageTag("en")
+            }
+            _suggestedLanguage.value = null
+        }
+    }
+
+    // First-Launch Onboarding & Contextual Feature Discovery actions
+    fun completeOnboarding() {
+        viewModelScope.launch { repository.completeOnboarding() }
+    }
+
+    fun markFeatureDiscovered(feature: DiscoveryFeature) {
+        viewModelScope.launch { repository.markFeatureDiscovered(feature) }
+    }
+
+    fun skipAllOnboardingAndDiscovery() {
+        viewModelScope.launch { repository.skipAllOnboardingAndDiscovery() }
+    }
+
+    // Playlist actions
+    fun openCategory(filter: LibraryCategoryFilter?) {
+        _selectedCategory.value = filter
+    }
+
+    fun openPlaylist(playlistId: Long?) {
+        _selectedPlaylistId.value = playlistId
+    }
+
+    fun setSearchQuery(q: String) {
+        _searchQuery.value = q
+    }
+
+    fun createPlaylist(name: String, artworkType: PlaylistArtworkType) {
+        viewModelScope.launch {
+            if (name.isNotBlank()) {
+                repository.createPlaylist(name, artworkType)
+                _uiMessages.tryEmit(nexoApp.getString(R.string.msg_playlist_created))
+            }
+        }
+    }
+
+    fun renamePlaylist(playlistId: Long, newName: String) {
+        viewModelScope.launch { repository.renamePlaylist(playlistId, newName) }
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            repository.deletePlaylist(playlistId)
+            if (_selectedPlaylistId.value == playlistId) {
+                _selectedPlaylistId.value = null
+            }
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_playlist_deleted))
+        }
+    }
+
+    fun addTrackToPlaylist(playlist: Playlist, trackId: String) {
+        viewModelScope.launch {
+            repository.addTrackToPlaylist(playlist.id, trackId)
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_added_to_playlist, playlist.name))
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: Long, trackId: String) {
+        viewModelScope.launch { repository.removeTrackFromPlaylist(playlistId, trackId) }
+    }
+
+    // Equalizer actions
+    fun refreshEqualizerCapabilities() = controller.fetchEqCapabilities()
+
+    private fun updateAndSyncEq(transform: (EqualizerState) -> EqualizerState) {
+        viewModelScope.launch {
+            val next = transform(equalizerState.value)
+            repository.saveEqualizerState(next)
+            controller.syncEqualizer(next)
+        }
+    }
+
+    fun setEqEnabled(enabled: Boolean) = updateAndSyncEq { it.copy(enabled = enabled) }
+
+    fun setEqBand(bandIndex: Int, levelMb: Int) = updateAndSyncEq { state ->
+        val updated = state.bandLevelsMb.toMutableList()
+        if (bandIndex in updated.indices) {
+            updated[bandIndex] = levelMb.coerceIn(state.minLevelMb, state.maxLevelMb)
+        }
+        state.copy(
+            enabled = true,
+            bandLevelsMb = updated,
+            selectedPresetId = "custom_unsaved",
+        )
+    }
+
+    fun applyPreset(preset: EqPreset) = updateAndSyncEq { state ->
+        state.copy(
+            enabled = true,
+            bandLevelsMb = preset.bandLevelsMb.map { it.coerceIn(state.minLevelMb, state.maxLevelMb) },
+            selectedPresetId = preset.id,
+            bassBoostEnabled = preset.bassBoostStrength > 0,
+            bassBoostStrength = preset.bassBoostStrength.coerceIn(0, 900),
+            virtualizerEnabled = preset.virtualizerStrength > 0,
+            virtualizerStrength = preset.virtualizerStrength.coerceIn(0, 1000),
+            reverbEnabled = preset.reverbPreset != ReverbPresetOption.NONE,
+            reverbPreset = preset.reverbPreset,
+        )
+    }
+
+    fun resetEqualizer() {
+        val normal = BuiltInEqPresets.all.first()
+        updateAndSyncEq { state ->
+            state.copy(
+                bandLevelsMb = normal.bandLevelsMb,
+                selectedPresetId = normal.id,
+                bassBoostEnabled = false,
+                bassBoostStrength = 0,
+                virtualizerEnabled = false,
+                virtualizerStrength = 0,
+                reverbEnabled = false,
+                reverbPreset = ReverbPresetOption.NONE,
+                balance = 0f,
+            )
+        }
+    }
+
+    fun setBassBoost(enabled: Boolean, strength: Int) = updateAndSyncEq {
+        it.copy(
+            enabled = if (enabled) true else it.enabled,
+            bassBoostEnabled = enabled,
+            bassBoostStrength = strength.coerceIn(0, 900),
+        )
+    }
+
+    fun setVirtualizer(enabled: Boolean, strength: Int) = updateAndSyncEq {
+        it.copy(
+            enabled = if (enabled) true else it.enabled,
+            virtualizerEnabled = enabled,
+            virtualizerStrength = strength.coerceIn(0, 1000),
+        )
+    }
+
+    fun setReverb(enabled: Boolean, preset: ReverbPresetOption) = updateAndSyncEq {
+        it.copy(
+            enabled = if (enabled) true else it.enabled,
+            reverbEnabled = enabled,
+            reverbPreset = preset,
+        )
+    }
+
+    fun setAudioBalance(balance: Float) = updateAndSyncEq {
+        it.copy(
+            enabled = true,
+            balance = balance.coerceIn(-1f, 1f),
+        )
+    }
+
+    fun saveCustomPreset(name: String, overwriteId: Long = 0L) {
+        viewModelScope.launch {
+            val id = repository.saveCustomEqPreset(name, equalizerState.value, overwriteId)
+            updateAndSyncEq { it.copy(selectedPresetId = "custom_$id") }
+        }
+    }
+
+    fun renameCustomPreset(id: Long, newName: String) {
+        viewModelScope.launch { repository.renameCustomEqPreset(id, newName) }
+    }
+
+    fun deleteCustomPreset(id: Long) {
+        viewModelScope.launch { repository.deleteCustomEqPreset(id) }
+    }
+
+    fun restoreDefaultPresets() {
+        viewModelScope.launch {
+            repository.resetCustomEqPresets()
+            resetEqualizer()
+        }
+    }
+}

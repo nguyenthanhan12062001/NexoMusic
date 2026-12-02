@@ -1,0 +1,31 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Build channel"
+        required: true
+        default: "stable"
+        type: choice
+        options:
+          - stable
+          - beta
+      build_type:
+        description: "Gradle build type"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+jobs:
+  build_app:
+    uses: ./.github/workflows/reusable-android-build.yml
+    with:
+      channel: ${{ inputs.channel || 'stable' }}
+      build_type: ${{ inputs.build_type || 'debug' }}

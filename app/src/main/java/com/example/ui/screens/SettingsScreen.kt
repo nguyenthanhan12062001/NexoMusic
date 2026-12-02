@@ -1,0 +1,535 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.R
+import com.example.data.local.UserSettingsData
+import com.example.data.model.AppThemeMode
+import com.example.data.model.AudioQualityOption
+import com.example.data.model.RepeatOption
+import com.example.localization.LanguageManager
+import com.example.ui.components.GlassCard
+import com.example.ui.components.SearchActionButton
+import com.example.ui.components.StarryDarkFantasyBackdrop
+
+@Composable
+fun SettingsScreen(
+    settings: UserSettingsData,
+    shuffleEnabled: Boolean,
+    repeatOption: RepeatOption,
+    listState: LazyListState,
+    bottomContentPadding: Dp,
+    onOpenSearch: () -> Unit,
+    onSelectQuality: (AudioQualityOption) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onSelectRepeat: (RepeatOption) -> Unit,
+    onSelectTheme: (AppThemeMode) -> Unit,
+    onChangeUiBrightness: (Float) -> Unit,
+    onOpenLanguagePicker: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    var showQualityDialog by remember { mutableStateOf(false) }
+    var showRepeatDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+
+    androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
+        StarryDarkFantasyBackdrop()
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = bottomContentPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.header_settings),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = cs.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SearchActionButton(onClick = onOpenSearch, testTag = "settings_search_btn")
+                }
+            }
+
+            // Playback Settings
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_playback)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.MusicNote,
+                        title = stringResource(R.string.settings_quality_title),
+                        subtitle = qualityLabel(settings.audioQuality),
+                        onClick = { showQualityDialog = true },
+                        modifier = Modifier.testTag("settings_quality_row"),
+                    )
+                    SettingsRowDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Shuffle,
+                        title = stringResource(R.string.settings_shuffle_title),
+                        checked = shuffleEnabled,
+                        onCheckedChange = { onToggleShuffle() },
+                        modifier = Modifier.testTag("settings_shuffle_row"),
+                    )
+                    SettingsRowDivider()
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Repeat,
+                        title = stringResource(R.string.settings_repeat_title),
+                        trailingValue = repeatLabel(repeatOption),
+                        onClick = { showRepeatDialog = true },
+                        modifier = Modifier.testTag("settings_repeat_row"),
+                    )
+                }
+            }
+
+            // Appearance Settings
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_appearance)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.settings_theme_title),
+                        subtitle = themeLabel(settings.themeMode),
+                        onClick = { showThemeDialog = true },
+                        modifier = Modifier.testTag("settings_theme_row"),
+                    )
+                    SettingsRowDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BrightnessHigh,
+                            contentDescription = null,
+                            tint = cs.secondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = stringResource(R.string.settings_brightness_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Slider(
+                            value = settings.uiBrightness,
+                            onValueChange = onChangeUiBrightness,
+                            valueRange = 0.35f..1.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = cs.secondary,
+                                activeTrackColor = cs.primary,
+                                inactiveTrackColor = cs.outline,
+                            ),
+                            modifier = Modifier
+                                .width(156.dp)
+                                .testTag("settings_brightness_slider"),
+                        )
+                    }
+                }
+            }
+
+            // Audio Engine / Equalizer
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_audio)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Equalizer,
+                        title = stringResource(R.string.settings_open_equalizer),
+                        subtitle = stringResource(R.string.settings_open_equalizer_sub),
+                        onClick = onOpenEqualizer,
+                        modifier = Modifier.testTag("settings_equalizer_row"),
+                    )
+                }
+            }
+
+            // Language
+            item {
+                val langDisplay = if (settings.languageTag.isBlank()) {
+                    stringResource(R.string.language_system_default)
+                } else {
+                    LanguageManager.displayNameForTag(settings.languageTag)
+                }
+                SettingsGroup(title = stringResource(R.string.settings_section_language)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Language,
+                        title = stringResource(R.string.settings_language_title),
+                        subtitle = langDisplay,
+                        onClick = onOpenLanguagePicker,
+                        modifier = Modifier.testTag("settings_language_row"),
+                    )
+                }
+            }
+
+            // About Section
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_about)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = cs.tertiary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.about_developer_name),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.secondary,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.about_app_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.about_version_format,
+                                BuildConfig.VERSION_NAME,
+                                BuildConfig.VERSION_CODE,
+                                BuildConfig.APPLICATION_ID,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.secondary.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showQualityDialog) {
+        OptionChooserDialog(
+            title = stringResource(R.string.settings_quality_title),
+            options = listOf(
+                AudioQualityOption.HIGH_PRIORITY to stringResource(R.string.quality_high),
+                AudioQualityOption.BALANCED to stringResource(R.string.quality_balanced),
+                AudioQualityOption.DATA_SAVER to stringResource(R.string.quality_saver),
+            ),
+            selected = settings.audioQuality,
+            onSelect = {
+                showQualityDialog = false
+                onSelectQuality(it)
+            },
+            onDismiss = { showQualityDialog = false },
+        )
+    }
+
+    if (showRepeatDialog) {
+        OptionChooserDialog(
+            title = stringResource(R.string.settings_repeat_title),
+            options = listOf(
+                RepeatOption.NONE to stringResource(R.string.repeat_none),
+                RepeatOption.ALL to stringResource(R.string.repeat_all),
+                RepeatOption.ONE to stringResource(R.string.repeat_one),
+            ),
+            selected = repeatOption,
+            onSelect = {
+                showRepeatDialog = false
+                onSelectRepeat(it)
+            },
+            onDismiss = { showRepeatDialog = false },
+        )
+    }
+
+    if (showThemeDialog) {
+        OptionChooserDialog(
+            title = stringResource(R.string.settings_theme_title),
+            options = listOf(
+                AppThemeMode.SYSTEM_AUTO to stringResource(R.string.theme_system),
+                AppThemeMode.DARK_FANTASY to stringResource(R.string.theme_dark_fantasy),
+                AppThemeMode.MIDNIGHT_AMOLED to stringResource(R.string.theme_midnight),
+                AppThemeMode.SAKURA_AURORA to stringResource(R.string.theme_sakura_aurora),
+                AppThemeMode.LIGHT_FANTASY to stringResource(R.string.theme_light_fantasy),
+            ),
+            selected = settings.themeMode,
+            onSelect = {
+                showThemeDialog = false
+                onSelectTheme(it)
+            },
+            onDismiss = { showThemeDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 18.dp,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.75.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+    )
+}
+
+@Composable
+private fun SettingsNavigationRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    trailingValue: String? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = cs.secondary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!trailingValue.isNullOrBlank()) {
+            Text(
+                text = trailingValue,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(end = 4.dp),
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = cs.secondary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = cs.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = cs.onPrimary,
+                checkedTrackColor = cs.primary,
+                uncheckedThumbColor = cs.onSurfaceVariant,
+                uncheckedTrackColor = cs.surfaceVariant,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun <T> OptionChooserDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = cs.surface,
+        title = { Text(title, color = cs.onSurface) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = cs.primary,
+                                unselectedColor = cs.onSurfaceVariant,
+                            ),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), color = cs.secondary)
+            }
+        },
+    )
+}
+
+@Composable
+private fun qualityLabel(opt: AudioQualityOption): String = when (opt) {
+    AudioQualityOption.HIGH_PRIORITY -> stringResource(R.string.quality_high)
+    AudioQualityOption.BALANCED -> stringResource(R.string.quality_balanced)
+    AudioQualityOption.DATA_SAVER -> stringResource(R.string.quality_saver)
+}
+
+@Composable
+private fun repeatLabel(opt: RepeatOption): String = when (opt) {
+    RepeatOption.NONE -> stringResource(R.string.repeat_none)
+    RepeatOption.ALL -> stringResource(R.string.repeat_all)
+    RepeatOption.ONE -> stringResource(R.string.repeat_one)
+}
+
+@Composable
+private fun themeLabel(mode: AppThemeMode): String = when (mode) {
+    AppThemeMode.SYSTEM_AUTO -> stringResource(R.string.theme_system)
+    AppThemeMode.DARK_FANTASY -> stringResource(R.string.theme_dark_fantasy)
+    AppThemeMode.MIDNIGHT_AMOLED -> stringResource(R.string.theme_midnight)
+    AppThemeMode.SAKURA_AURORA -> stringResource(R.string.theme_sakura_aurora)
+    AppThemeMode.LIGHT_FANTASY -> stringResource(R.string.theme_light_fantasy)
+}

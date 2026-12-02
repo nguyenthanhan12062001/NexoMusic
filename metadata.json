@@ -1,0 +1,6 @@
+{
+  "name": "Nexo Music",
+  "description": "Offline MP3 music player featuring Dark Fantasy Glassmorphism UI, smart Now Playing gestures, Media3 background playback, 10-band AudioEffect equalizer, and 12-language localization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

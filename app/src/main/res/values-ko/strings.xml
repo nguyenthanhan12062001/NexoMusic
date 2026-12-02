@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">보관함</string>
+    <string name="nav_playlist">재생목록</string>
+    <string name="nav_settings">설정</string>
+    <string name="banner_title">언제나 곁에 있는
+나만의 음악</string>
+    <string name="banner_subtitle">♪ 인터넷 없이 재생 ♪</string>
+    <string name="section_your_library">내 보관함</string>
+    <string name="section_recently_played">최근 재생</string>
+    <string name="action_see_all">모두 보기</string>
+    <string name="category_all_songs">전체 곡</string>
+    <string name="category_artists">아티스트</string>
+    <string name="category_albums">앨범</string>
+    <string name="category_genres">장르</string>
+    <string name="header_playlist">재생목록</string>
+    <string name="btn_create_playlist">새 재생목록 만들기</string>
+    <string name="header_settings">설정</string>
+    <string name="settings_section_playback">재생</string>
+    <string name="settings_quality_title">재생 음질</string>
+    <string name="quality_high">고음질 우선</string>
+    <string name="settings_shuffle_title">셔플 재생</string>
+    <string name="settings_repeat_title">반복 재생</string>
+    <string name="repeat_none">반복 안 함</string>
+    <string name="repeat_all">전체 반복</string>
+    <string name="repeat_one">한 곡 반복</string>
+    <string name="settings_section_appearance">화면</string>
+    <string name="settings_theme_title">테마</string>
+    <string name="theme_system">자동 (시스템 설정)</string>
+    <string name="settings_brightness_title">화면 밝기</string>
+    <string name="settings_section_language">언어</string>
+    <string name="settings_language_title">앱 언어</string>
+    <string name="language_system_default">시스템 기본값</string>
+    <string name="settings_section_audio">오디오 엔진</string>
+    <string name="settings_open_equalizer">고급 이퀄라이저</string>
+    <string name="settings_section_about">정보</string>
+    <string name="eq_title">이퀄라이저</string>
+    <string name="eq_master_toggle">이퀄라이저 사용</string>
+    <string name="eq_presets_title">사운드 프리셋</string>
+    <string name="eq_custom_presets_title">사용자 프리셋</string>
+    <string name="eq_save_preset">프리셋 저장</string>
+    <string name="eq_bass_booster">베이스 부스터</string>
+    <string name="eq_virtualizer">버추얼라이저</string>
+    <string name="eq_reverb">리버브</string>
+    <string name="eq_balance">오디오 밸런스</string>
+    <string name="now_playing_queue">재생 대기열</string>
+    <string name="now_playing_volume">음량</string>
+    <string name="now_playing_brightness">밝기</string>
+    <string name="action_reset">초기화</string>
+    <string name="action_cancel">취소</string>
+    <string name="action_save">저장</string>
+    <string name="action_delete">삭제</string>
+</resources>

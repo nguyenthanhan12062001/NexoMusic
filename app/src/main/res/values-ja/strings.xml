@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">ライブラリ</string>
+    <string name="nav_playlist">プレイリスト</string>
+    <string name="nav_settings">設定</string>
+    <string name="banner_title">音楽をいつでも
+あなたのそばに</string>
+    <string name="banner_subtitle">♪ オフライン再生 ♪</string>
+    <string name="section_your_library">ライブラリ</string>
+    <string name="section_recently_played">最近再生した曲</string>
+    <string name="action_see_all">すべて表示</string>
+    <string name="category_all_songs">すべての曲</string>
+    <string name="category_artists">アーティスト</string>
+    <string name="category_albums">アルバム</string>
+    <string name="category_genres">ジャンル</string>
+    <string name="header_playlist">プレイリスト</string>
+    <string name="btn_create_playlist">新しいプレイリストを作成</string>
+    <string name="header_settings">設定</string>
+    <string name="settings_section_playback">再生</string>
+    <string name="settings_quality_title">再生品質</string>
+    <string name="quality_high">高音質を優先</string>
+    <string name="settings_shuffle_title">シャッフル再生</string>
+    <string name="settings_repeat_title">リピート</string>
+    <string name="repeat_none">リピートなし</string>
+    <string name="repeat_all">全曲リピート</string>
+    <string name="repeat_one">1曲リピート</string>
+    <string name="settings_section_appearance">外観</string>
+    <string name="settings_theme_title">テーマ</string>
+    <string name="theme_system">自動（システム設定）</string>
+    <string name="settings_brightness_title">画面の明るさ</string>
+    <string name="settings_section_language">言語</string>
+    <string name="settings_language_title">アプリの言語</string>
+    <string name="language_system_default">システムデフォルト</string>
+    <string name="settings_section_audio">オーディオ</string>
+    <string name="settings_open_equalizer">イコライザー</string>
+    <string name="settings_section_about">アプリについて</string>
+    <string name="eq_title">イコライザー</string>
+    <string name="eq_master_toggle">イコライザーを有効化</string>
+    <string name="eq_presets_title">プリセット</string>
+    <string name="eq_custom_presets_title">カスタムプリセット</string>
+    <string name="eq_save_preset">プリセットを保存</string>
+    <string name="eq_bass_booster">バスブースト</string>
+    <string name="eq_virtualizer">バーチャライザー</string>
+    <string name="eq_reverb">リバーブ</string>
+    <string name="eq_balance">左右バランス</string>
+    <string name="now_playing_queue">再生キュー</string>
+    <string name="now_playing_volume">音量</string>
+    <string name="now_playing_brightness">明るさ</string>
+    <string name="action_reset">リセット</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">削除</string>
+</resources>

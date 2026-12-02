@@ -1,0 +1,93 @@
+name: Reusable Android Build
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "Release channel (stable or beta)"
+        required: true
+        type: string
+      build_type:
+        description: "Build type (debug or release)"
+        required: true
+        type: string
+    outputs:
+      version_name:
+        description: "Resolved app versionName"
+        value: ${{ jobs.build.outputs.version_name }}
+      version_code:
+        description: "Resolved app versionCode"
+        value: ${{ jobs.build.outputs.version_code }}
+      tag_name:
+        description: "Resolved Git release tag"
+        value: ${{ jobs.build.outputs.tag_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ inputs.channel }} / ${{ inputs.build_type }})
+    runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Android CI environment
+        uses: ./.github/actions/setup-android-env
+
+      - name: Validate version.json prior to build
+        run: python3 scripts/ci/validate_versions.py --version-file version.json --require-git-history
+
+      - name: Resolve version & provenance metadata
+        id: meta
+        run: |
+          python3 - << 'PY'
+          import json, os
+          v = json.load(open("version.json"))
+          w = json.load(open(".github/workflow-version.json"))
+          ch = "${{ inputs.channel }}"
+          block = v[ch]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"version_name={block['versionName']}\n")
+              out.write(f"version_code={block['versionCode']}\n")
+              out.write(f"tag_name={block['tag']}\n")
+          prov = {
+              "appId": v["appId"],
+              "channel": ch,
+              "versionName": block["versionName"],
+              "versionCode": block["versionCode"],
+              "tag": block["tag"],
+              "workflowVersion": w["workflowVersion"],
+              "workflowRef": "${{ github.workflow_ref }}",
+              "gitSha": "${{ github.sha }}",
+              "gitRef": "${{ github.ref }}",
+              "runId": "${{ github.run_id }}"
+          }
+          os.makedirs("build/provenance", exist_ok=True)
+          with open("build/provenance/provenance.json", "w") as pf:
+              json.dump(prov, pf, indent=2)
+          PY
+
+      - name: Build Android artifact
+        run: |
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            ./gradlew :app:assembleRelease -Pchannel=${{ inputs.channel }}
+          else
+            ./gradlew :app:assembleDebug -Pchannel=${{ inputs.channel }}
+          fi
+
+      - name: Upload build artifact and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexo-music-${{ inputs.channel }}-${{ inputs.build_type }}-${{ steps.meta.outputs.version_name }}
+          path: |
+            app/build/outputs/apk/**/*.apk
+            build/provenance/provenance.json
+          if-no-files-found: error

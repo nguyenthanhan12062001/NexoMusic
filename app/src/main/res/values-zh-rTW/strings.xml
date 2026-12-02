@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">音樂庫</string>
+    <string name="nav_playlist">播放清單</string>
+    <string name="nav_settings">設定</string>
+    <string name="banner_title">音樂常伴
+你的左右</string>
+    <string name="banner_subtitle">♪ 無需網路連線 ♪</string>
+    <string name="section_your_library">你的音樂庫</string>
+    <string name="section_recently_played">最近播放</string>
+    <string name="action_see_all">查看全部</string>
+    <string name="category_all_songs">所有歌曲</string>
+    <string name="category_artists">演出者</string>
+    <string name="category_albums">專輯</string>
+    <string name="category_genres">曲風</string>
+    <string name="header_playlist">播放清單</string>
+    <string name="btn_create_playlist">建立新播放清單</string>
+    <string name="header_settings">設定</string>
+    <string name="settings_section_playback">播放</string>
+    <string name="settings_quality_title">播放音質</string>
+    <string name="quality_high">優先高音質</string>
+    <string name="settings_shuffle_title">隨機播放</string>
+    <string name="settings_repeat_title">重複播放</string>
+    <string name="repeat_none">不重複</string>
+    <string name="repeat_all">全部重複</string>
+    <string name="repeat_one">單曲重複</string>
+    <string name="settings_section_appearance">外觀</string>
+    <string name="settings_theme_title">主題</string>
+    <string name="theme_system">自動（跟隨系統）</string>
+    <string name="settings_brightness_title">介面亮度</string>
+    <string name="settings_section_language">語言</string>
+    <string name="settings_language_title">應用程式語言</string>
+    <string name="language_system_default">系統預設</string>
+    <string name="settings_section_audio">音訊引擎</string>
+    <string name="settings_open_equalizer">進階等化器</string>
+    <string name="settings_section_about">關於</string>
+    <string name="eq_title">等化器</string>
+    <string name="eq_master_toggle">啟用等化器</string>
+    <string name="eq_presets_title">音效預設</string>
+    <string name="eq_custom_presets_title">自訂預設</string>
+    <string name="eq_save_preset">儲存預設</string>
+    <string name="eq_bass_booster">重低音增強</string>
+    <string name="eq_virtualizer">虛擬環繞</string>
+    <string name="eq_reverb">殘響</string>
+    <string name="eq_balance">左右聲道平衡</string>
+    <string name="now_playing_queue">播放佇列</string>
+    <string name="now_playing_volume">音量</string>
+    <string name="now_playing_brightness">亮度</string>
+    <string name="action_reset">重設</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">儲存</string>
+    <string name="action_delete">刪除</string>
+</resources>

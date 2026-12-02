@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_playlist">Playlists</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="banner_title">Música siempre
+contigo</string>
+    <string name="banner_subtitle">♪ Sin Internet ♪</string>
+    <string name="section_your_library">Tu biblioteca</string>
+    <string name="section_recently_played">Reproducido reciente</string>
+    <string name="action_see_all">Ver todo</string>
+    <string name="category_all_songs">Todas</string>
+    <string name="category_artists">Artistas</string>
+    <string name="category_albums">Álbumes</string>
+    <string name="category_genres">Géneros</string>
+    <string name="header_playlist">Playlists</string>
+    <string name="btn_create_playlist">Crear nueva playlist</string>
+    <string name="header_settings">Ajustes</string>
+    <string name="settings_section_playback">Reproducción</string>
+    <string name="settings_quality_title">Calidad de audio</string>
+    <string name="quality_high">Priorizar alta calidad</string>
+    <string name="settings_shuffle_title">Aleatorio</string>
+    <string name="settings_repeat_title">Repetir pista</string>
+    <string name="repeat_none">No repetir</string>
+    <string name="repeat_all">Repetir todo</string>
+    <string name="repeat_one">Repetir una</string>
+    <string name="settings_section_appearance">Apariencia</string>
+    <string name="settings_theme_title">Tema</string>
+    <string name="theme_system">Automático (Sistema)</string>
+    <string name="settings_brightness_title">Brillo de interfaz</string>
+    <string name="settings_section_language">Idioma</string>
+    <string name="settings_language_title">Idioma de la app</string>
+    <string name="language_system_default">Predeterminado del sistema</string>
+    <string name="settings_section_audio">Motor de audio</string>
+    <string name="settings_open_equalizer">Ecualizador avanzado</string>
+    <string name="settings_section_about">Acerca de</string>
+    <string name="eq_title">Ecualizador</string>
+    <string name="eq_master_toggle">Activar ecualizador</string>
+    <string name="eq_presets_title">Preajustes de sonido</string>
+    <string name="eq_custom_presets_title">Preajustes propios</string>
+    <string name="eq_save_preset">Guardar</string>
+    <string name="eq_bass_booster">Refuerzo de graves</string>
+    <string name="eq_virtualizer">Virtualizador</string>
+    <string name="eq_reverb">Reverberación</string>
+    <string name="eq_balance">Balance de audio</string>
+    <string name="now_playing_queue">Cola siguiente</string>
+    <string name="now_playing_volume">Volumen</string>
+    <string name="now_playing_brightness">Brillo</string>
+    <string name="action_reset">Restablecer</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_delete">Eliminar</string>
+</resources>
