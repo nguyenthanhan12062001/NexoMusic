@@ -4,22 +4,33 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.0",
-    "versionCode": 3,
-    "tag": "v1.1.0",
+    "versionName": "1.1.1",
+    "versionCode": 5,
+    "tag": "v1.1.1",
     "releaseDate": "2026-12-02",
     "status": "draft",
-    "releaseNotes": "Multi-format audio support (FLAC, WAV, ALAC, AIFF, M4A, AAC, OGG, OPUS, MKA, WEBM, WMA, AMR, AC3, MIDI, MP3), smooth continuous Now Playing volume swipe gesture, animated splash screen, first-launch onboarding & feature discovery, and dynamic theme system."
+    "releaseNotes": "Reliable lock screen and media notification artwork fallback (MediaStore thumbnail, embedded cover art, and Nexo default album artwork when missing)."
   },
   "beta": {
-    "versionName": "1.2.0-beta.1",
-    "versionCode": 4,
-    "tag": "v1.2.0-beta.1",
+    "versionName": "1.2.0-beta.2",
+    "versionCode": 6,
+    "tag": "v1.2.0-beta.2",
     "releaseDate": "2026-12-02",
     "status": "draft",
-    "releaseNotes": "Independent Beta channel baseline following v1.1.0 multi-format audio and gesture improvements."
+    "releaseNotes": "Independent Beta channel baseline including v1.1.1 lock screen and notification artwork fallback."
   },
   "history": [
+    {
+      "versionName": "1.1.1",
+      "versionCode": 5,
+      "channel": "stable",
+      "tag": "v1.1.1",
+      "releaseDate": "2026-12-02",
+      "notes": [
+        "Added custom Media3 NexoBitmapLoader for lock screen and media notification artwork",
+        "Resolves MediaStore thumbnails (API 29+) and embedded audio cover art, with guaranteed fallback to Nexo Music default album artwork when a track has no cover art"
+      ]
+    },
     {
       "versionName": "1.1.0",
       "versionCode": 3,

@@ -231,20 +231,24 @@ class PlaybackController(context: Context) {
     }
 
     private fun trackToMediaItem(track: Track): MediaItem {
-        val artwork = track.artworkUri?.let { Uri.parse(it) } ?: run {
-            val resId = when (track.artworkResName) {
-                "img_album_sunset_flowers" -> com.example.R.drawable.img_album_sunset_flowers
-                "img_album_vinyl_night" -> com.example.R.drawable.img_album_vinyl_night
-                "img_album_cat_twilight" -> com.example.R.drawable.img_album_cat_twilight
-                else -> com.example.R.drawable.img_album_cat_headphones
-            }
-            Uri.parse("android.resource://${appContext.packageName}/$resId")
+        val fallbackResId = when (track.artworkResName) {
+            "img_album_sunset_flowers" -> com.example.R.drawable.img_album_sunset_flowers
+            "img_album_vinyl_night" -> com.example.R.drawable.img_album_vinyl_night
+            "img_album_cat_twilight" -> com.example.R.drawable.img_album_cat_twilight
+            else -> com.example.R.drawable.img_album_cat_headphones
+        }
+        val fallbackUri = Uri.parse("android.resource://${appContext.packageName}/$fallbackResId")
+        val artwork = track.artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) } ?: fallbackUri
+        val metaExtras = Bundle().apply {
+            putInt(NexoPlaybackService.KEY_FALLBACK_ART_RES, fallbackResId)
+            putString(NexoPlaybackService.KEY_AUDIO_URI, track.uriString)
         }
         val meta = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
             .setAlbumTitle(track.album)
             .setArtworkUri(artwork)
+            .setExtras(metaExtras)
             .build()
         return MediaItem.Builder()
             .setMediaId(track.id)

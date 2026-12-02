@@ -2,6 +2,11 @@
 
 ## Stable Releases
 
+### [1.1.1] (versionCode: 5) — STABLE — 2026-12-02
+- Tag: `v1.1.1`
+- Added custom Media3 NexoBitmapLoader for lock screen and media notification artwork
+- Resolves MediaStore thumbnails (API 29+) and embedded audio cover art, with guaranteed fallback to Nexo Music default album artwork when a track has no cover art
+
 ### [1.1.0] (versionCode: 3) — STABLE — 2026-12-02
 - Tag: `v1.1.0`
 - Added multi-format music scanning, SAF import, and Media3 playback for FLAC, WAV, ALAC, AIFF, M4A, AAC, OGG, OPUS, MKA, WEBM, WMA, AMR, AC3, MIDI, 3GP, and MP3 with track format badges

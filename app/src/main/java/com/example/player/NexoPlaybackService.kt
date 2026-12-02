@@ -66,6 +66,8 @@ class NexoPlaybackService : MediaSessionService() {
         const val KEY_HW_ATTACHED = "hw_attached"
         const val KEY_MIN_MB = "min_mb"
         const val KEY_MAX_MB = "max_mb"
+        const val KEY_FALLBACK_ART_RES = "nexo_fallback_art_res"
+        const val KEY_AUDIO_URI = "nexo_audio_uri"
 
         private const val PREVIOUS_RESTART_THRESHOLD_MS = 3500L
     }
@@ -74,6 +76,7 @@ class NexoPlaybackService : MediaSessionService() {
     private lateinit var repository: NexoRepository
     private lateinit var balanceProcessor: BalanceAudioProcessor
     private lateinit var effectsManager: NexoAudioEffectsManager
+    private lateinit var bitmapLoader: NexoBitmapLoader
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var snapshotJob: Job? = null
@@ -83,6 +86,7 @@ class NexoPlaybackService : MediaSessionService() {
         repository = NexoRepository(applicationContext)
         balanceProcessor = BalanceAudioProcessor()
         effectsManager = NexoAudioEffectsManager(balanceProcessor)
+        bitmapLoader = NexoBitmapLoader(applicationContext)
 
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -249,6 +253,7 @@ class NexoPlaybackService : MediaSessionService() {
         val session = MediaSession.Builder(this, smartPlayer)
             .setSessionActivity(sessionActivityPendingIntent)
             .setCallback(sessionCallback)
+            .setBitmapLoader(bitmapLoader)
             .build()
 
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
@@ -310,6 +315,7 @@ class NexoPlaybackService : MediaSessionService() {
         snapshotJob?.cancel()
         exoPlayer?.let { saveCurrentSnapshot(it) }
         effectsManager.release()
+        bitmapLoader.release()
         mediaSession?.run {
             player.release()
             release()
