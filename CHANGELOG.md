@@ -2,6 +2,14 @@
 
 ## Stable Releases
 
+### [1.1.3] (versionCode: 9) — STABLE — 2026-12-03
+- Tag: `v1.1.3`
+- Fixed Now Playing slow swipe-down and swipe-up flicker by tracking root screen coordinates, preventing premature layer unmounting, and using UNDISPATCHED snapTo updates
+- Added Sleep Timer bottom sheet (preset durations, End of Track, optional 10s volume fade-out, live countdown badge) and Playback Speed control (0.5x to 2.0x)
+- Added direct ACTION_VIEW audio opening from Android File Managers with immediate playback and Now Playing launch
+- Added Folder browsing and automatic Recordings separation with All/Music/Recordings filter chips in Library
+- Added clear playback error banner/snackbar feedback, Auto-skip unreadable tracks setting, and custom Track Metadata & Cover Art Editor
+
 ### [1.1.2] (versionCode: 7) — STABLE — 2026-12-02
 - Tag: `v1.1.2`
 - Added tolerant NexoWavExtractor supporting PCM (8/16/24/32-bit), IEEE Float (32/64-bit), MS-ADPCM, IMA-ADPCM, G.711 A-law/mu-law, WAVE_FORMAT_EXTENSIBLE, and MP3-in-WAV

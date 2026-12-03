@@ -331,7 +331,7 @@ fun AlbumArtwork(
     val shape = RoundedCornerShape(cornerRadius)
 
     Crossfade(
-        targetState = track?.id ?: "none",
+        targetState = "${track?.id.orEmpty()}|${track?.artworkUri.orEmpty()}",
         animationSpec = tween(220),
         label = "artworkCrossfade",
         modifier = modifier.clip(shape),

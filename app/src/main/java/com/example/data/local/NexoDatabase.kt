@@ -72,6 +72,16 @@ data class ImportedTrackEntity(
     val formatLabel: String = "AUDIO",
 )
 
+@Entity(tableName = "track_metadata_overrides")
+data class TrackMetadataOverrideEntity(
+    @PrimaryKey val trackId: String,
+    val customTitle: String? = null,
+    val customArtist: String? = null,
+    val customAlbum: String? = null,
+    val customArtworkUri: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 @Dao
 interface PlaylistDao {
     @Query(
@@ -143,6 +153,18 @@ interface ImportedTrackDao {
     suspend fun insertImported(track: ImportedTrackEntity)
 }
 
+@Dao
+interface TrackMetadataOverrideDao {
+    @Query("SELECT * FROM track_metadata_overrides")
+    fun observeOverrides(): Flow<List<TrackMetadataOverrideEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOverride(override: TrackMetadataOverrideEntity)
+
+    @Query("DELETE FROM track_metadata_overrides WHERE trackId = :trackId")
+    suspend fun deleteOverride(trackId: String)
+}
+
 @Database(
     entities = [
         PlaylistEntity::class,
@@ -150,8 +172,9 @@ interface ImportedTrackDao {
         CustomEqPresetEntity::class,
         RecentlyPlayedEntity::class,
         ImportedTrackEntity::class,
+        TrackMetadataOverrideEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class NexoDatabase : RoomDatabase() {
@@ -159,6 +182,7 @@ abstract class NexoDatabase : RoomDatabase() {
     abstract fun customEqPresetDao(): CustomEqPresetDao
     abstract fun recentlyPlayedDao(): RecentlyPlayedDao
     abstract fun importedTrackDao(): ImportedTrackDao
+    abstract fun trackMetadataOverrideDao(): TrackMetadataOverrideDao
 
     companion object {
         @Volatile
@@ -168,6 +192,24 @@ abstract class NexoDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE imported_tracks ADD COLUMN mimeType TEXT")
                 db.execSQL("ALTER TABLE imported_tracks ADD COLUMN formatLabel TEXT NOT NULL DEFAULT 'AUDIO'")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_metadata_overrides` (
+                        `trackId` TEXT NOT NULL,
+                        `customTitle` TEXT,
+                        `customArtist` TEXT,
+                        `customAlbum` TEXT,
+                        `customArtworkUri` TEXT,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent()
+                )
             }
         }
 
@@ -184,7 +226,7 @@ abstract class NexoDatabase : RoomDatabase() {
                 NexoDatabase::class.java,
                 "nexo_music.db",
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(
                     object : Callback() {
                         override fun onCreate(sqliteDb: SupportSQLiteDatabase) {

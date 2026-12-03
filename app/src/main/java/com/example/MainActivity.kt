@@ -91,6 +91,7 @@ import com.example.ui.components.FeatureDiscoveryOverlay
 import com.example.ui.components.NexoBottomNavigation
 import com.example.ui.components.OnboardingOverviewOverlay
 import com.example.ui.components.StarryDarkFantasyBackdrop
+import com.example.ui.components.TrackEditorDialog
 import com.example.ui.components.formatDuration
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.screens.EqualizerScreen
@@ -122,7 +123,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         enableEdgeToEdge()
-        pendingOpenNowPlaying.value = intent?.getBooleanExtra(NexoPlaybackService.EXTRA_OPEN_NOW_PLAYING, false) == true
+        handleIncomingIntent(intent)
 
         val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -188,8 +189,18 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
         if (intent.getBooleanExtra(NexoPlaybackService.EXTRA_OPEN_NOW_PLAYING, false)) {
             pendingOpenNowPlaying.value = true
+        }
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.let { uri ->
+                viewModel.handleExternalAudioUri(uri)
+            }
         }
     }
 }
@@ -279,11 +290,18 @@ private fun NexoRootContent(
     var isEqualizerOpen by rememberSaveable { mutableStateOf(false) }
     var isLanguagePickerOpen by rememberSaveable { mutableStateOf(false) }
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var editingTrack by remember { mutableStateOf<Track?>(null) }
 
     LaunchedEffect(openNowPlayingSignal) {
         if (openNowPlayingSignal && playbackState.currentTrack != null) {
             expandProgress.animateTo(1f, tween(250))
             onConsumeOpenNowPlayingSignal()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.openNowPlayingRequests.collect {
+            expandProgress.animateTo(1f, tween(250))
         }
     }
 
@@ -360,6 +378,7 @@ private fun NexoRootContent(
                         onOpenCategory = { viewModel.openCategory(it) },
                         onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
                         onAddTrackToPlaylist = { pl, tr -> viewModel.addTrackToPlaylist(pl, tr.id) },
+                        onEditTrack = { editingTrack = it },
                         onStopPlayback = { viewModel.stopPlayback() },
                     )
 
@@ -380,6 +399,7 @@ private fun NexoRootContent(
                         onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
                         onAddTrackToPlaylist = { pl, tr -> viewModel.addTrackToPlaylist(pl, tr.id) },
                         onRemoveTrackFromPlaylist = { plId, trId -> viewModel.removeTrackFromPlaylist(plId, trId) },
+                        onEditTrack = { editingTrack = it },
                     )
 
                     else -> SettingsScreen(
@@ -396,6 +416,7 @@ private fun NexoRootContent(
                         onChangeUiBrightness = { viewModel.setUiBrightness(it) },
                         onOpenLanguagePicker = { isLanguagePickerOpen = true },
                         onOpenEqualizer = { isEqualizerOpen = true },
+                        onToggleAutoSkipOnError = { viewModel.setAutoSkipOnError(it) },
                     )
                 }
             }
@@ -436,6 +457,11 @@ private fun NexoRootContent(
             onOpenEqualizer = { isEqualizerOpen = true },
             onSelectQueueIndex = { viewModel.playFromQueueIndex(it) },
             onStopPlayback = { viewModel.stopPlayback() },
+            onSetPlaybackSpeed = { viewModel.setPlaybackSpeed(it) },
+            onSetSleepTimer = { min, endOfTrack, fade -> viewModel.setSleepTimer(min, endOfTrack, fade) },
+            onCancelSleepTimer = { viewModel.cancelSleepTimer() },
+            onDismissPlaybackError = { viewModel.dismissPlaybackError() },
+            onEditTrack = { editingTrack = it },
         )
 
         // Search Overlay
@@ -532,6 +558,29 @@ private fun NexoRootContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomNavHeightDp + 76.dp),
+        )
+    }
+
+    editingTrack?.let { target ->
+        TrackEditorDialog(
+            track = target,
+            onSave = { title, artist, album, pickedCoverUri, resetCover ->
+                viewModel.saveTrackMetadata(
+                    trackId = target.id,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    pickedCoverUri = pickedCoverUri,
+                    keepExistingArtworkUri = target.artworkUri,
+                    resetCover = resetCover,
+                )
+                editingTrack = null
+            },
+            onResetAll = {
+                viewModel.resetTrackMetadata(target.id)
+                editingTrack = null
+            },
+            onDismiss = { editingTrack = null },
         )
     }
 

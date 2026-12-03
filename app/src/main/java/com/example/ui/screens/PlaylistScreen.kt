@@ -88,6 +88,7 @@ fun PlaylistScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onRemoveTrackFromPlaylist: (Long, String) -> Unit,
+    onEditTrack: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (selectedPlaylistId != null) {
@@ -136,6 +137,7 @@ fun PlaylistScreen(
                 onPlayTrack = onPlayTrack,
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
                 onRemoveTrackFromPlaylist = { track -> onRemoveTrackFromPlaylist(activePlaylist.id, track.id) },
+                onEditTrack = onEditTrack,
             )
         } else {
             LazyColumn(
@@ -364,6 +366,7 @@ private fun PlaylistDetailView(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onRemoveTrackFromPlaylist: (Track) -> Unit,
+    onEditTrack: (Track) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     var showAddSongPicker by remember { mutableStateOf(false) }
@@ -453,6 +456,7 @@ private fun PlaylistDetailView(
                         playlists = allPlaylists.filter { it.id != playlist.id },
                         onClick = { onPlayTrack(track, tracks) },
                         onAddToPlaylist = { target -> onAddTrackToPlaylist(target, track) },
+                        onEditTrack = { onEditTrack(track) },
                         trailingRemoveAction = { onRemoveTrackFromPlaylist(track) },
                     )
                 }

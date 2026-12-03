@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import com.example.data.local.CustomEqPresetEntity
 import com.example.data.local.DiscoveryFeature
@@ -11,6 +13,7 @@ import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.RecentlyPlayedEntity
+import com.example.data.local.TrackMetadataOverrideEntity
 import com.example.data.local.UserSettingsData
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AudioFormats
@@ -35,6 +38,7 @@ class NexoRepository(context: Context) {
     private val libraryRepo = MusicLibraryRepository(appContext)
 
     private val deviceTracksFlow = MutableStateFlow<List<Track>>(emptyList())
+    private val externalSessionTracksFlow = MutableStateFlow<List<Track>>(emptyList())
 
     val settingsFlow: Flow<UserSettingsData> = prefs.settingsFlow
     val equalizerFlow: Flow<EqualizerState> = prefs.equalizerFlow
@@ -43,13 +47,17 @@ class NexoRepository(context: Context) {
     val allTracksFlow: Flow<List<Track>> = combine(
         deviceTracksFlow,
         db.importedTrackDao().observeImportedTracks(),
-    ) { deviceTracks, importedEntities ->
+        externalSessionTracksFlow,
+        db.trackMetadataOverrideDao().observeOverrides(),
+    ) { deviceTracks, importedEntities, externalTracks, overrides ->
+        val overrideMap = overrides.associateBy { it.trackId }
         val imported = importedEntities.map { e ->
             val format = if (e.formatLabel.isNotBlank() && e.formatLabel != "AUDIO") {
                 e.formatLabel
             } else {
                 AudioFormats.resolveFormatLabel(e.mimeType, e.uriString)
             }
+            val isRec = AudioFormats.isLikelyRecording(e.uriString, e.title, 0, e.mimeType)
             Track(
                 id = e.id,
                 title = e.title,
@@ -63,11 +71,24 @@ class NexoRepository(context: Context) {
                 dateAddedSec = e.addedAt / 1000L,
                 mimeType = e.mimeType,
                 formatLabel = format,
+                folderName = "Imported",
+                relativePath = "Imported",
+                isRecording = isRec,
             )
         }
         val builtIn = libraryRepo.builtInTracks()
-        // Prioritize real device + imported tracks, keeping built-in offline ambient tracks available
-        (deviceTracks + imported + builtIn).distinctBy { it.id }
+        // Prioritize real device + imported + external tracks, keeping built-in offline ambient tracks available
+        (deviceTracks + imported + externalTracks + builtIn)
+            .distinctBy { it.id }
+            .map { track ->
+                val ov = overrideMap[track.id] ?: return@map track
+                track.copy(
+                    title = ov.customTitle?.takeIf { it.isNotBlank() } ?: track.title,
+                    artist = ov.customArtist?.takeIf { it.isNotBlank() } ?: track.artist,
+                    album = ov.customAlbum?.takeIf { it.isNotBlank() } ?: track.album,
+                    artworkUri = ov.customArtworkUri?.takeIf { it.isNotBlank() } ?: track.artworkUri,
+                )
+            }
     }
 
     val playlistsFlow: Flow<List<Playlist>> = db.playlistDao().observePlaylistsWithCounts().map { rows ->
@@ -126,6 +147,102 @@ class NexoRepository(context: Context) {
             }
         }
         return added
+    }
+
+    suspend fun openExternalAudioUri(uri: Uri): Track? {
+        val persisted = runCatching {
+            appContext.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+            true
+        }.getOrDefault(false)
+
+        if (persisted) {
+            val meta = libraryRepo.extractMetadataFromUri(uri)
+            if (meta != null) {
+                db.importedTrackDao().insertImported(meta)
+            }
+        }
+
+        val track = libraryRepo.buildExternalTrack(uri) ?: return null
+        val current = externalSessionTracksFlow.value
+        if (current.none { it.id == track.id }) {
+            externalSessionTracksFlow.value = listOf(track) + current
+        }
+        return track
+    }
+
+    suspend fun saveCustomTrackMetadata(
+        trackId: String,
+        title: String,
+        artist: String,
+        album: String,
+        pickedCoverUri: Uri?,
+        keepExistingArtworkUri: String?,
+        resetCover: Boolean,
+    ) {
+        val resolvedArtwork = when {
+            resetCover -> {
+                deleteLocalCoverFile(trackId)
+                null
+            }
+            pickedCoverUri != null -> {
+                deleteLocalCoverFile(trackId)
+                saveCoverImageToInternalStorage(trackId, pickedCoverUri)
+            }
+            else -> keepExistingArtworkUri
+        }
+        db.trackMetadataOverrideDao().upsertOverride(
+            TrackMetadataOverrideEntity(
+                trackId = trackId,
+                customTitle = title.trim().takeIf { it.isNotBlank() },
+                customArtist = artist.trim().takeIf { it.isNotBlank() },
+                customAlbum = album.trim().takeIf { it.isNotBlank() },
+                customArtworkUri = resolvedArtwork,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun resetTrackMetadata(trackId: String) {
+        deleteLocalCoverFile(trackId)
+        db.trackMetadataOverrideDao().deleteOverride(trackId)
+    }
+
+    private suspend fun saveCoverImageToInternalStorage(trackId: String, sourceUri: Uri): String? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(appContext.filesDir, "custom_covers").apply { mkdirs() }
+                val safeName = trackId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val destFile = java.io.File(dir, "${safeName}_${System.currentTimeMillis()}.jpg")
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(sourceUri)?.use { s ->
+                    BitmapFactory.decodeStream(s, null, bounds)
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > 1024 || bounds.outHeight / sampleSize > 1024) {
+                    sampleSize *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val bitmap = appContext.contentResolver.openInputStream(sourceUri)?.use { s ->
+                    BitmapFactory.decodeStream(s, null, opts)
+                } ?: return@withContext null
+                destFile.outputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
+                bitmap.recycle()
+                Uri.fromFile(destFile).toString()
+            }.getOrNull()
+        }
+
+    private fun deleteLocalCoverFile(trackId: String) {
+        runCatching {
+            val safeName = trackId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val dir = java.io.File(appContext.filesDir, "custom_covers")
+            dir.listFiles()?.filter { it.name.startsWith(safeName) }?.forEach { it.delete() }
+        }
     }
 
     fun isTrackPlayable(track: Track): Boolean = libraryRepo.isUriReadable(track.uriString)
@@ -195,6 +312,7 @@ class NexoRepository(context: Context) {
     suspend fun setPlayerBrightness(value: Float) = prefs.setPlayerBrightness(value)
     suspend fun setLanguageTag(tag: String) = prefs.setLanguageTag(tag)
     suspend fun markFirstLaunchSuggestionShown() = prefs.markFirstLaunchSuggestionShown()
+    suspend fun setAutoSkipOnError(enabled: Boolean) = prefs.setAutoSkipOnError(enabled)
     suspend fun saveEqualizerState(state: EqualizerState) = prefs.saveEqualizerState(state)
     suspend fun getPlaybackSnapshot(): PlaybackSnapshot = prefs.getPlaybackSnapshot()
     suspend fun savePlaybackSnapshot(trackId: String?, positionMs: Long, queueIds: List<String>) =

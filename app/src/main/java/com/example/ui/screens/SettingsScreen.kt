@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,6 +79,7 @@ fun SettingsScreen(
     onChangeUiBrightness: (Float) -> Unit,
     onOpenLanguagePicker: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onToggleAutoSkipOnError: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -148,6 +150,15 @@ fun SettingsScreen(
                         trailingValue = repeatLabel(repeatOption),
                         onClick = { showRepeatDialog = true },
                         modifier = Modifier.testTag("settings_repeat_row"),
+                    )
+                    SettingsRowDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.SkipNext,
+                        title = stringResource(R.string.settings_auto_skip_error),
+                        subtitle = stringResource(R.string.settings_auto_skip_error_sub),
+                        checked = settings.autoSkipOnError,
+                        onCheckedChange = onToggleAutoSkipOnError,
+                        modifier = Modifier.testTag("settings_auto_skip_row"),
                     )
                 }
             }
@@ -426,6 +437,7 @@ private fun SettingsNavigationRow(
 private fun SettingsSwitchRow(
     icon: ImageVector,
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -446,12 +458,23 @@ private fun SettingsSwitchRow(
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = cs.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = cs.onSurface,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

@@ -47,6 +47,8 @@ class NexoPlaybackService : MediaSessionService() {
         const val CMD_SYNC_EQUALIZER = "nexo.cmd.SYNC_EQUALIZER"
         const val CMD_STOP_SERVICE = "nexo.cmd.STOP_SERVICE"
         const val CMD_GET_EQ_CAPABILITIES = "nexo.cmd.GET_EQ_CAPABILITIES"
+        const val CMD_SET_SLEEP_TIMER = "nexo.cmd.SET_SLEEP_TIMER"
+        const val CMD_CANCEL_SLEEP_TIMER = "nexo.cmd.CANCEL_SLEEP_TIMER"
         const val KEY_EQ_ENABLED = "eq_enabled"
         const val KEY_EQ_BANDS = "eq_bands"
         const val KEY_EQ_PRESET_ID = "eq_preset_id"
@@ -67,8 +69,13 @@ class NexoPlaybackService : MediaSessionService() {
         const val KEY_MAX_MB = "max_mb"
         const val KEY_FALLBACK_ART_RES = "nexo_fallback_art_res"
         const val KEY_AUDIO_URI = "nexo_audio_uri"
+        const val KEY_SLEEP_DURATION_MS = "nexo_sleep_duration_ms"
+        const val KEY_SLEEP_END_OF_TRACK = "nexo_sleep_end_of_track"
+        const val KEY_SLEEP_FADE_OUT = "nexo_sleep_fade_out"
+        const val KEY_SLEEP_REMAINING_MS = "nexo_sleep_remaining_ms"
 
         private const val PREVIOUS_RESTART_THRESHOLD_MS = 3500L
+        private const val SLEEP_FADE_WINDOW_MS = 10_000L
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -79,6 +86,10 @@ class NexoPlaybackService : MediaSessionService() {
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var snapshotJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var sleepEndElapsedMs: Long = 0L
+    private var sleepEndOfTrack: Boolean = false
+    private var sleepFadeOut: Boolean = true
 
     override fun onCreate() {
         super.onCreate()
@@ -153,12 +164,25 @@ class NexoPlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 effectsManager.attachToSession(player.audioSessionId)
+                if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    player.pause()
+                    player.volume = 1f
+                    clearSleepTimer(player)
+                }
                 mediaItem?.mediaId?.let { id ->
                     serviceScope.launch(Dispatchers.IO) {
                         repository.recordRecentlyPlayed(id)
                     }
                 }
                 saveCurrentSnapshot(player)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (sleepEndOfTrack && playbackState == Player.STATE_ENDED) {
+                    player.pause()
+                    player.volume = 1f
+                    clearSleepTimer(player)
+                }
             }
         })
 
@@ -190,6 +214,8 @@ class NexoPlaybackService : MediaSessionService() {
                     .add(SessionCommand(CMD_SYNC_EQUALIZER, Bundle.EMPTY))
                     .add(SessionCommand(CMD_STOP_SERVICE, Bundle.EMPTY))
                     .add(SessionCommand(CMD_GET_EQ_CAPABILITIES, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
                     .build()
 
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -235,7 +261,25 @@ class NexoPlaybackService : MediaSessionService() {
                         )
                     }
 
+                    CMD_SET_SLEEP_TIMER -> {
+                        val durationMs = args.getLong(KEY_SLEEP_DURATION_MS, 0L)
+                        val endOfTrack = args.getBoolean(KEY_SLEEP_END_OF_TRACK, false)
+                        val fadeOut = args.getBoolean(KEY_SLEEP_FADE_OUT, true)
+                        configureSleepTimer(player, durationMs, endOfTrack, fadeOut)
+                        return Futures.immediateFuture(
+                            SessionResult(SessionResult.RESULT_SUCCESS, buildSleepTimerBundle())
+                        )
+                    }
+
+                    CMD_CANCEL_SLEEP_TIMER -> {
+                        clearSleepTimer(player)
+                        return Futures.immediateFuture(
+                            SessionResult(SessionResult.RESULT_SUCCESS, buildSleepTimerBundle())
+                        )
+                    }
+
                     CMD_STOP_SERVICE -> {
+                        clearSleepTimer(player)
                         saveCurrentSnapshot(player)
                         player.stop()
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -276,6 +320,67 @@ class NexoPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun configureSleepTimer(player: ExoPlayer, durationMs: Long, endOfTrack: Boolean, fadeOut: Boolean) {
+        sleepTimerJob?.cancel()
+        player.volume = 1f
+        sleepFadeOut = fadeOut
+        sleepEndOfTrack = endOfTrack
+        if (endOfTrack) {
+            sleepEndElapsedMs = 0L
+            publishSleepTimerExtras()
+            return
+        }
+        if (durationMs <= 0L) {
+            sleepEndElapsedMs = 0L
+            publishSleepTimerExtras()
+            return
+        }
+        sleepEndElapsedMs = android.os.SystemClock.elapsedRealtime() + durationMs
+        publishSleepTimerExtras()
+        sleepTimerJob = serviceScope.launch {
+            while (isActive && sleepEndElapsedMs > 0L) {
+                val remaining = sleepEndElapsedMs - android.os.SystemClock.elapsedRealtime()
+                if (remaining <= 0L) {
+                    player.pause()
+                    player.volume = 1f
+                    clearSleepTimer(player)
+                    break
+                }
+                if (sleepFadeOut && remaining <= SLEEP_FADE_WINDOW_MS && player.isPlaying) {
+                    player.volume = (remaining.toFloat() / SLEEP_FADE_WINDOW_MS.toFloat()).coerceIn(0.05f, 1f)
+                } else if (player.volume != 1f) {
+                    player.volume = 1f
+                }
+                publishSleepTimerExtras()
+                delay(1000L)
+            }
+        }
+    }
+
+    private fun clearSleepTimer(player: ExoPlayer) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepEndElapsedMs = 0L
+        sleepEndOfTrack = false
+        player.volume = 1f
+        publishSleepTimerExtras()
+    }
+
+    private fun buildSleepTimerBundle(): Bundle {
+        val remaining = if (sleepEndElapsedMs > 0L) {
+            (sleepEndElapsedMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        } else 0L
+        return Bundle().apply {
+            putLong(KEY_SLEEP_REMAINING_MS, remaining)
+            putBoolean(KEY_SLEEP_END_OF_TRACK, sleepEndOfTrack)
+            putBoolean(KEY_SLEEP_FADE_OUT, sleepFadeOut)
+        }
+    }
+
+    private fun publishSleepTimerExtras() {
+        mediaSession?.setSessionExtras(buildSleepTimerBundle())
+    }
+
     private fun startSnapshotLoop() {
         snapshotJob?.cancel()
         snapshotJob = serviceScope.launch {
@@ -309,6 +414,7 @@ class NexoPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        sleepTimerJob?.cancel()
         snapshotJob?.cancel()
         exoPlayer?.let { saveCurrentSnapshot(it) }
         effectsManager.release()

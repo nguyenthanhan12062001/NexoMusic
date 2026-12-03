@@ -14,6 +14,9 @@ data class Track(
     val dateAddedSec: Long = 0L,
     val mimeType: String? = null,
     val formatLabel: String = "MP3",
+    val folderName: String = "",
+    val relativePath: String = "",
+    val isRecording: Boolean = false,
 )
 
 enum class RepeatOption {

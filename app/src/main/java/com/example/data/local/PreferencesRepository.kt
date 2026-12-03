@@ -30,6 +30,7 @@ data class UserSettingsData(
     val playerBrightness: Float = -1f, // -1f = auto/system window default
     val languageTag: String = "", // "" = System Default
     val firstLaunchSuggestedShown: Boolean = false,
+    val autoSkipOnError: Boolean = true,
 )
 
 data class PlaybackSnapshot(
@@ -66,6 +67,7 @@ class PreferencesRepository(private val context: Context) {
         val PLAYER_BRIGHTNESS = floatPreferencesKey("player_brightness")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val FIRST_LAUNCH_LANG_SHOWN = booleanPreferencesKey("first_launch_lang_shown")
+        val AUTO_SKIP_ON_ERROR = booleanPreferencesKey("auto_skip_on_error")
 
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
@@ -106,6 +108,7 @@ class PreferencesRepository(private val context: Context) {
             playerBrightness = prefs[Keys.PLAYER_BRIGHTNESS] ?: -1f,
             languageTag = prefs[Keys.LANGUAGE_TAG] ?: "",
             firstLaunchSuggestedShown = prefs[Keys.FIRST_LAUNCH_LANG_SHOWN] ?: false,
+            autoSkipOnError = prefs[Keys.AUTO_SKIP_ON_ERROR] ?: true,
         )
     }
 
@@ -195,6 +198,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun markFirstLaunchSuggestionShown() {
         context.nexoDataStore.edit { it[Keys.FIRST_LAUNCH_LANG_SHOWN] = true }
+    }
+
+    suspend fun setAutoSkipOnError(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.AUTO_SKIP_ON_ERROR] = enabled }
     }
 
     suspend fun saveEqualizerState(state: EqualizerState) {

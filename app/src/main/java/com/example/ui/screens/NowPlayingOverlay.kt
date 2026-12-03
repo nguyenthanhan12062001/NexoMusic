@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,8 +39,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -53,6 +56,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,10 +89,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -108,12 +115,16 @@ import com.example.data.model.RepeatOption
 import com.example.data.model.Track
 import com.example.player.PlaybackUiState
 import com.example.ui.components.AlbumArtwork
+import com.example.ui.components.PlaybackSpeedBottomSheet
+import com.example.ui.components.SleepTimerBottomSheet
 import com.example.ui.components.formatDuration
+import com.example.ui.components.formatSpeedLabel
 import com.example.ui.theme.LocalNexoIsDarkTheme
 import com.example.ui.theme.MidnightNavy
 import com.example.ui.theme.TextPrimaryWhite
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -141,6 +152,11 @@ fun MiniAndNowPlayingContainer(
     onOpenEqualizer: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
     onStopPlayback: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSleepTimer: (minutes: Int, endOfTrack: Boolean, fadeOut: Boolean) -> Unit,
+    onCancelSleepTimer: () -> Unit,
+    onDismissPlaybackError: () -> Unit,
+    onEditTrack: (Track) -> Unit,
 ) {
     val track = playbackState.currentTrack ?: return
     val scope = rememberCoroutineScope()
@@ -180,11 +196,16 @@ fun MiniAndNowPlayingContainer(
     var seekbarDraftMs by remember { mutableLongStateOf(0L) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var isDraggingExpand by remember { mutableStateOf(false) }
+    var containerTopInRootPx by remember { mutableFloatStateOf(0f) }
 
     val latestPlaybackState by rememberUpdatedState(playbackState)
     val latestIsDraggingSeekbar by rememberUpdatedState(isDraggingSeekbar)
     val latestIsAdjustingVolume by rememberUpdatedState(isAdjustingVolume)
     val latestShowVolumeHud by rememberUpdatedState(showVolumeHud)
+    val latestContainerTopInRootPx by rememberUpdatedState(containerTopInRootPx)
 
     LaunchedEffect(playbackState.systemVolume, maxSystemVol, isAdjustingVolume, showVolumeHud) {
         if (!isAdjustingVolume) {
@@ -243,17 +264,19 @@ fun MiniAndNowPlayingContainer(
 
         val miniSurfaceColor = cs.surfaceVariant.copy(alpha = if (isDark) 0.90f else 0.96f)
         val fullScrimColor = if (isDark) cs.background else MidnightNavy
+        val containerBgColor = lerpColor(miniSurfaceColor, fullScrimColor, (progress * 3f).coerceIn(0f, 1f))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset(y = containerTopOffsetDp)
                 .height(containerHeightDp)
+                .onGloballyPositioned { coords ->
+                    containerTopInRootPx = coords.positionInRoot().y
+                }
                 .padding(horizontal = containerHorizPad)
                 .clip(RoundedCornerShape(containerCorner))
-                .background(
-                    if (progress < 0.05f) miniSurfaceColor else fullScrimColor
-                )
+                .background(containerBgColor)
                 .border(
                     width = if (progress < 0.5f) 1.dp else 0.dp,
                     color = cs.secondary.copy(alpha = 0.28f * (1f - progress)),
@@ -261,7 +284,7 @@ fun MiniAndNowPlayingContainer(
                 ),
         ) {
             // Full-screen Now Playing anime sunset background fading in with progress
-            if (progress > 0.02f) {
+            if (progress > 0.01f) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -297,29 +320,48 @@ fun MiniAndNowPlayingContainer(
                         .fillMaxSize()
                         .alpha(miniAlpha)
                         .pointerInput(track.id) {
-                            var totalDrag = 0f
-                            detectVerticalDragGestures(
-                                onDragStart = { totalDrag = 0f },
-                                onVerticalDrag = { _, dragAmount ->
-                                    totalDrag += dragAmount
-                                    if (totalDrag < 0f) {
-                                        val frac = (-totalDrag / (totalHeightPx * 0.45f)).coerceIn(0f, 1f)
-                                        scope.launch { expandProgress.snapTo(frac) }
-                                    }
-                                },
-                                onDragEnd = {
-                                    scope.launch {
-                                        if (expandProgress.value > 0.18f) {
-                                            expandProgress.animateTo(1f, tween(240))
-                                        } else {
-                                            expandProgress.animateTo(0f, tween(200))
+                            val touchSlop = viewConfig.touchSlop
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startScreenX = down.position.x
+                                val startScreenY = latestContainerTopInRootPx + down.position.y
+                                var draggingUp = false
+                                var dragStartScreenY = startScreenY
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        val curScreenY = latestContainerTopInRootPx + change.position.y
+                                        val dx = change.position.x - startScreenX
+                                        val dy = curScreenY - startScreenY
+                                        if (!draggingUp && dy < -touchSlop && abs(dy) > abs(dx)) {
+                                            draggingUp = true
+                                            isDraggingExpand = true
+                                            dragStartScreenY = curScreenY
+                                        }
+                                        if (draggingUp) {
+                                            val upwardDist = (dragStartScreenY - curScreenY).coerceAtLeast(0f)
+                                            val frac = (upwardDist / (totalHeightPx * 0.45f)).coerceIn(0f, 1f)
+                                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                                expandProgress.snapTo(frac)
+                                            }
+                                            change.consume()
                                         }
                                     }
-                                },
-                                onDragCancel = {
-                                    scope.launch { expandProgress.animateTo(0f, tween(200)) }
-                                },
-                            )
+                                } finally {
+                                    if (draggingUp) {
+                                        isDraggingExpand = false
+                                        scope.launch {
+                                            if (expandProgress.value > 0.18f) {
+                                                expandProgress.animateTo(1f, tween(240))
+                                            } else {
+                                                expandProgress.animateTo(0f, tween(200))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         .testTag("mini_player"),
                 ) {
@@ -406,8 +448,8 @@ fun MiniAndNowPlayingContainer(
             }
 
             // FULL NOW PLAYING LAYER (fades in smoothly with progress + holds all gestures)
-            if (progress > 0.12f) {
-                val fullAlpha = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+            if (progress > 0.01f || isDraggingExpand) {
+                val fullAlpha = ((progress - 0.04f) / 0.96f).coerceIn(0f, 1f)
                 val artworkSize = lerp(80.dp, 248.dp, progress)
                 val artworkCorner = lerp(12.dp, 22.dp, progress)
 
@@ -425,6 +467,7 @@ fun MiniAndNowPlayingContainer(
                                     return@awaitEachGesture
                                 }
                                 val startPos = down.position
+                                val startScreenY = latestContainerTopInRootPx + down.position.y
                                 val zoneFraction = (startPos.x / size.width.toFloat()).coerceIn(0f, 1f)
                                 // Left < 0.30 = Brightness / Long-press Rewind 2x
                                 // Center 0.30..0.70 = Swipe down to Minimize
@@ -433,7 +476,7 @@ fun MiniAndNowPlayingContainer(
                                 val isRightZone = zoneFraction > 0.70f
 
                                 var mode = 0 // 0=pending, 1=minimize, 2=brightness, 3=volume, 4=longpress_seek
-                                var cumulativeDy = 0f
+                                var modeStartScreenY = startScreenY
 
                                 val longPressJob = if (isLeftZone || isRightZone) {
                                     scope.launch {
@@ -464,8 +507,9 @@ fun MiniAndNowPlayingContainer(
                                         }
 
                                         val delta = change.positionChange()
+                                        val curScreenY = latestContainerTopInRootPx + change.position.y
                                         val totalDx = change.position.x - startPos.x
-                                        val totalDy = change.position.y - startPos.y
+                                        val totalDy = curScreenY - startScreenY
 
                                         if (mode == 0) {
                                             if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
@@ -480,7 +524,11 @@ fun MiniAndNowPlayingContainer(
                                                         }
                                                         3
                                                     }
-                                                    totalDy > 0f -> 1
+                                                    totalDy > 0f -> {
+                                                        isDraggingExpand = true
+                                                        modeStartScreenY = curScreenY
+                                                        1
+                                                    }
                                                     else -> -1 // ignore upward swipe in center
                                                 }
                                             } else if (abs(totalDx) > touchSlop) {
@@ -491,9 +539,11 @@ fun MiniAndNowPlayingContainer(
 
                                         when (mode) {
                                             1 -> {
-                                                cumulativeDy = (change.position.y - startPos.y).coerceAtLeast(0f)
-                                                val nextFrac = (1f - cumulativeDy / (totalHeightPx * 0.55f)).coerceIn(0f, 1f)
-                                                scope.launch { expandProgress.snapTo(nextFrac) }
+                                                val dragDownDist = (curScreenY - modeStartScreenY).coerceAtLeast(0f)
+                                                val nextFrac = (1f - dragDownDist / (totalHeightPx * 0.55f)).coerceIn(0f, 1f)
+                                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                                    expandProgress.snapTo(nextFrac)
+                                                }
                                                 change.consume()
                                             }
                                             2 -> {
@@ -531,6 +581,7 @@ fun MiniAndNowPlayingContainer(
                                         activeSeekDirection = null
                                     }
                                     if (mode == 1) {
+                                        isDraggingExpand = false
                                         scope.launch {
                                             if (expandProgress.value < 0.78f) {
                                                 expandProgress.animateTo(0f, tween(240))
@@ -554,6 +605,7 @@ fun MiniAndNowPlayingContainer(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         // Top Bar
+                        val sleepActive = playbackState.sleepTimerRemainingMs != null || playbackState.sleepTimerEndOfTrack
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -571,6 +623,44 @@ fun MiniAndNowPlayingContainer(
                                     tint = TextPrimaryWhite,
                                     modifier = Modifier.size(30.dp),
                                 )
+                            }
+
+                            if (sleepActive) {
+                                val badgeLabel = if (playbackState.sleepTimerEndOfTrack) {
+                                    stringResource(R.string.sleep_timer_end_of_track)
+                                } else {
+                                    formatDuration(playbackState.sleepTimerRemainingMs ?: 0L)
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = cs.primary.copy(alpha = 0.35f),
+                                    border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { showSleepTimerSheet = true }
+                                        .testTag("now_playing_sleep_badge"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bedtime,
+                                            contentDescription = null,
+                                            tint = cs.secondary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = badgeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextPrimaryWhite,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.width(1.dp))
                             }
 
                             Box {
@@ -593,6 +683,30 @@ fun MiniAndNowPlayingContainer(
                                     containerColor = cs.surface,
                                 ) {
                                     DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.action_edit_track), color = cs.onSurface) },
+                                        leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.secondary) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            onEditTrack(track)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.now_playing_speed), color = cs.onSurface) },
+                                        leadingIcon = { Icon(Icons.Rounded.Speed, null, tint = cs.secondary) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showSpeedSheet = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.now_playing_sleep_timer), color = cs.onSurface) },
+                                        leadingIcon = { Icon(Icons.Rounded.Bedtime, null, tint = cs.secondary) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showSleepTimerSheet = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text(stringResource(R.string.now_playing_equalizer), color = cs.onSurface) },
                                         leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = cs.secondary) },
                                         onClick = {
@@ -609,6 +723,49 @@ fun MiniAndNowPlayingContainer(
                                             scope.launch { expandProgress.animateTo(0f, tween(220)) }
                                         },
                                     )
+                                }
+                            }
+                        }
+
+                        // Playback Error Banner (when decoder error stops playback or fails)
+                        val errorText = playbackState.lastPlaybackError
+                        if (!errorText.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = cs.errorContainer.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = cs.onErrorContainer,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = errorText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onErrorContainer,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = onDismissPlaybackError,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_close),
+                                            tint = cs.onErrorContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -650,7 +807,7 @@ fun MiniAndNowPlayingContainer(
                             )
                         }
 
-                        // Track Info
+                        // Track Info + Quick Utility Pills (Format, Speed, Sleep Timer)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -673,18 +830,83 @@ fun MiniAndNowPlayingContainer(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(6.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = cs.surface.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.35f)),
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = track.formatLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.secondary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = cs.surface.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.35f)),
+                                ) {
+                                    Text(
+                                        text = track.formatLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.secondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                                val speedActive = abs(playbackState.playbackSpeed - 1.0f) > 0.03f
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (speedActive) cs.primary.copy(alpha = 0.42f) else cs.surface.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, (if (speedActive) cs.primary else cs.secondary).copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { showSpeedSheet = true }
+                                        .testTag("now_playing_speed_btn"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Speed,
+                                            contentDescription = stringResource(R.string.now_playing_speed),
+                                            tint = if (speedActive) TextPrimaryWhite else cs.secondary,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = formatSpeedLabel(playbackState.playbackSpeed),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (speedActive) TextPrimaryWhite else cs.secondary,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (sleepActive) cs.primary.copy(alpha = 0.42f) else cs.surface.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, (if (sleepActive) cs.primary else cs.secondary).copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { showSleepTimerSheet = true }
+                                        .testTag("now_playing_sleep_btn"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bedtime,
+                                            contentDescription = stringResource(R.string.now_playing_sleep_timer),
+                                            tint = if (sleepActive) TextPrimaryWhite else cs.secondary,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = when {
+                                                playbackState.sleepTimerEndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                                                playbackState.sleepTimerRemainingMs != null -> formatDuration(playbackState.sleepTimerRemainingMs)
+                                                else -> stringResource(R.string.now_playing_sleep_timer)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (sleepActive) TextPrimaryWhite else cs.secondary,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1025,6 +1247,26 @@ fun MiniAndNowPlayingContainer(
                 }
             }
         }
+    }
+
+    if (showSleepTimerSheet) {
+        SleepTimerBottomSheet(
+            remainingMs = playbackState.sleepTimerRemainingMs,
+            endOfTrackActive = playbackState.sleepTimerEndOfTrack,
+            fadeOutEnabled = playbackState.sleepTimerFadeOut,
+            onSelectMinutes = { min, fade -> onSetSleepTimer(min, false, fade) },
+            onSelectEndOfTrack = { fade -> onSetSleepTimer(0, true, fade) },
+            onCancelTimer = onCancelSleepTimer,
+            onDismiss = { showSleepTimerSheet = false },
+        )
+    }
+
+    if (showSpeedSheet) {
+        PlaybackSpeedBottomSheet(
+            currentSpeed = playbackState.playbackSpeed,
+            onSelectSpeed = onSetPlaybackSpeed,
+            onDismiss = { showSpeedSheet = false },
+        )
     }
 }
 

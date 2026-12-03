@@ -122,4 +122,48 @@ object AudioFormats {
             else -> "AUDIO"
         }
     }
+
+    fun extractFolderName(relativePathOrFilePath: String?, fallback: String = "Music"): String {
+        val raw = relativePathOrFilePath?.trim()?.replace('\\', '/') ?: return fallback
+        if (raw.isBlank()) return fallback
+        val withoutFile = if (raw.endsWith("/")) {
+            raw.trimEnd('/')
+        } else {
+            val lastSlash = raw.lastIndexOf('/')
+            if (lastSlash > 0) raw.substring(0, lastSlash) else raw
+        }
+        val segment = withoutFile
+            .split('/')
+            .lastOrNull { it.isNotBlank() && it != "0" && it != "emulated" && it != "storage" }
+        return segment?.takeIf { it.isNotBlank() } ?: fallback
+    }
+
+    fun isLikelyRecording(
+        relativePathOrFilePath: String?,
+        displayName: String?,
+        isMusicFlag: Int,
+        mimeType: String?,
+    ): Boolean {
+        val pathLower = (relativePathOrFilePath ?: "").lowercase(Locale.US)
+        val nameLower = (displayName ?: "").lowercase(Locale.US)
+        val folderKeywords = listOf(
+            "record",
+            "soundrecorder",
+            "voicerecorder",
+            "callrecord",
+            "voice_note",
+            "voicenote",
+            "ghiam",
+            "ghi_am",
+            "ghi âm",
+        )
+        if (folderKeywords.any { it in pathLower }) return true
+        val filePrefixes = listOf("rec_", "recording", "voice_", "call_", "ptt-", "aud-", "ghi_am", "ghiam")
+        if (filePrefixes.any { nameLower.startsWith(it) }) return true
+        if (isMusicFlag == 0) {
+            val fmt = resolveFormatLabel(mimeType, displayName)
+            if (fmt == "WAV" || fmt == "AMR" || fmt == "3GP") return true
+        }
+        return false
+    }
 }

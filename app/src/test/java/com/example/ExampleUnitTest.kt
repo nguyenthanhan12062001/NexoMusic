@@ -9,6 +9,7 @@ import com.example.data.model.EqualizerState
 import com.example.data.model.PlaylistArtworkType
 import com.example.localization.LanguageManager
 import com.example.player.NexoWavExtractor
+import com.example.ui.components.formatSpeedLabel
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.components.shouldTriggerSplashExit
 import androidx.media3.common.C
@@ -357,6 +358,29 @@ class ExampleUnitTest {
         assertEquals(C.ENCODING_PCM_16BIT, msOutput.format?.pcmEncoding)
         assertEquals(28 * 2, msOutput.emittedAudio.size())
         assertFalse(msOutput.seekMap?.isSeekable ?: true)
+    }
+
+    @Test
+    fun `audio formats extract clean folder names and detect voice recordings`() {
+        assertEquals("Rock", AudioFormats.extractFolderName("Music/Rock/song.mp3"))
+        assertEquals("Call recordings", AudioFormats.extractFolderName("Recordings/Call recordings/voice.wav"))
+        assertEquals("Download", AudioFormats.extractFolderName("/storage/emulated/0/Download/"))
+        assertEquals("Music", AudioFormats.extractFolderName(null))
+
+        assertTrue(AudioFormats.isLikelyRecording("Recordings/SoundRecorder/", "2026_12_03.wav", 1, "audio/wav"))
+        assertTrue(AudioFormats.isLikelyRecording("Download/", "rec_001.wav", 1, "audio/wav"))
+        assertTrue(AudioFormats.isLikelyRecording("Music/", "memo.wav", 0, "audio/wav"))
+        assertFalse(AudioFormats.isLikelyRecording("Music/Studio/", "album_track.flac", 1, "audio/flac"))
+    }
+
+    @Test
+    fun `format speed label renders clean multipliers`() {
+        assertEquals("0.5x", formatSpeedLabel(0.5f))
+        assertEquals("0.75x", formatSpeedLabel(0.75f))
+        assertEquals("1.0x", formatSpeedLabel(1.0f))
+        assertEquals("1.25x", formatSpeedLabel(1.25f))
+        assertEquals("1.5x", formatSpeedLabel(1.5f))
+        assertEquals("2.0x", formatSpeedLabel(2.0f))
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

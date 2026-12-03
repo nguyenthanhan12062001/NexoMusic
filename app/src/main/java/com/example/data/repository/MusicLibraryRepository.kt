@@ -29,6 +29,7 @@ class MusicLibraryRepository(private val context: Context) {
             artworkResName = "img_album_cat_headphones",
             isBuiltInSample = true,
             dateAddedSec = 4L,
+            folderName = "Nexo Samples",
         ),
         Track(
             id = "sample_sakura_twilight",
@@ -41,6 +42,7 @@ class MusicLibraryRepository(private val context: Context) {
             artworkResName = "img_album_sunset_flowers",
             isBuiltInSample = true,
             dateAddedSec = 3L,
+            folderName = "Nexo Samples",
         ),
         Track(
             id = "sample_midnight_vinyl",
@@ -53,6 +55,7 @@ class MusicLibraryRepository(private val context: Context) {
             artworkResName = "img_album_vinyl_night",
             isBuiltInSample = true,
             dateAddedSec = 2L,
+            folderName = "Nexo Samples",
         ),
         Track(
             id = "sample_starry_meadow",
@@ -65,6 +68,7 @@ class MusicLibraryRepository(private val context: Context) {
             artworkResName = "img_album_cat_twilight",
             isBuiltInSample = true,
             dateAddedSec = 1L,
+            folderName = "Nexo Samples",
         ),
     )
 
@@ -87,6 +91,13 @@ class MusicLibraryRepository(private val context: Context) {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             projectionList.add(MediaStore.Audio.Media.GENRE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH)
+            projectionList.add(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
+        } else {
+            @Suppress("DEPRECATION")
+            projectionList.add(MediaStore.Audio.Media.DATA)
         }
         val projection = projectionList.toTypedArray()
 
@@ -123,6 +134,16 @@ class MusicLibraryRepository(private val context: Context) {
                 val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
                 } else -1
+                val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else -1
+                val bucketCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
+                } else -1
+                @Suppress("DEPRECATION")
+                val dataCol = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                } else -1
 
                 val artworkPool = listOf(
                     "img_album_cat_headphones",
@@ -143,6 +164,21 @@ class MusicLibraryRepository(private val context: Context) {
                     if (isMusic == 0 && (!AudioFormats.isSupportedAudio(mimeType, displayName) || (!isWav && rawDuration <= 4000L))) {
                         continue
                     }
+
+                    val rawRelPath = when {
+                        relPathCol >= 0 -> cursor.getString(relPathCol)
+                        dataCol >= 0 -> cursor.getString(dataCol)
+                        else -> null
+                    }
+                    val bucketName = if (bucketCol >= 0) cursor.getString(bucketCol) else null
+                    val folderName = bucketName?.takeIf { it.isNotBlank() }
+                        ?: AudioFormats.extractFolderName(rawRelPath, fallback = "Music")
+                    val isRecording = AudioFormats.isLikelyRecording(
+                        relativePathOrFilePath = rawRelPath ?: folderName,
+                        displayName = displayName,
+                        isMusicFlag = isMusic,
+                        mimeType = mimeType,
+                    )
 
                     val id = cursor.getLong(idCol)
                     val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() }
@@ -184,6 +220,9 @@ class MusicLibraryRepository(private val context: Context) {
                             dateAddedSec = dateAdded,
                             mimeType = mimeType,
                             formatLabel = formatLabel,
+                            folderName = folderName,
+                            relativePath = rawRelPath ?: folderName,
+                            isRecording = isRecording,
                         )
                     )
                 }
@@ -245,6 +284,33 @@ class MusicLibraryRepository(private val context: Context) {
             uriString = uri.toString(),
             mimeType = resolverMime,
             formatLabel = formatLabel,
+        )
+    }
+
+    suspend fun buildExternalTrack(uri: Uri): Track? = withContext(Dispatchers.IO) {
+        if (!isUriReadable(uri.toString())) return@withContext null
+        val entity = extractMetadataFromUri(uri)
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val formatLabel = entity?.formatLabel ?: AudioFormats.resolveFormatLabel(mime, displayName ?: uri.toString())
+        val isRec = AudioFormats.isLikelyRecording(uri.path, displayName, 0, mime)
+        val folder = AudioFormats.extractFolderName(uri.path, fallback = "External")
+        Track(
+            id = entity?.id ?: "ext_${uri.toString().hashCode().toUInt()}",
+            title = entity?.title ?: displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Audio File",
+            artist = entity?.artist ?: "Unknown Artist",
+            album = entity?.album ?: "External",
+            genre = entity?.genre ?: "Offline $formatLabel",
+            durationMs = entity?.durationMs ?: 0L,
+            uriString = uri.toString(),
+            artworkResName = "img_album_vinyl_night",
+            isBuiltInSample = false,
+            dateAddedSec = System.currentTimeMillis() / 1000L,
+            mimeType = entity?.mimeType ?: mime,
+            formatLabel = formatLabel,
+            folderName = folder,
+            relativePath = uri.path ?: folder,
+            isRecording = isRec,
         )
     }
 

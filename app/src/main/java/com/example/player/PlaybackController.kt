@@ -13,6 +13,8 @@ import kotlin.math.roundToInt
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -30,13 +32,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+data class PlaybackErrorEvent(
+    val trackTitle: String,
+    val detail: String,
+    val autoSkipped: Boolean,
+)
 
 data class PlaybackUiState(
     val currentTrack: Track? = null,
@@ -49,6 +60,11 @@ data class PlaybackUiState(
     val repeatOption: RepeatOption = RepeatOption.NONE,
     val systemVolume: Int = 8,
     val maxSystemVolume: Int = 15,
+    val playbackSpeed: Float = 1.0f,
+    val sleepTimerRemainingMs: Long? = null,
+    val sleepTimerEndOfTrack: Boolean = false,
+    val sleepTimerFadeOut: Boolean = true,
+    val lastPlaybackError: String? = null,
     val eqCapabilities: EqCapabilities = EqCapabilities(),
 )
 
@@ -75,6 +91,11 @@ class PlaybackController(context: Context) {
     private var connectionDeferred = CompletableDeferred<Boolean>()
     private var progressJob: Job? = null
     private var catalogById: Map<String, Track> = emptyMap()
+    private var autoSkipOnError: Boolean = true
+    private var consecutiveErrorCount: Int = 0
+
+    private val _errors = MutableSharedFlow<PlaybackErrorEvent>(extraBufferCapacity = 4)
+    val errors: SharedFlow<PlaybackErrorEvent> = _errors.asSharedFlow()
 
     private val _state = MutableStateFlow(
         PlaybackUiState(
@@ -105,7 +126,13 @@ class PlaybackController(context: Context) {
         if (controllerFuture != null) return
 
         val token = SessionToken(appContext, ComponentName(appContext, NexoPlaybackService::class.java))
-        val future = MediaController.Builder(appContext, token).buildAsync()
+        val future = MediaController.Builder(appContext, token)
+            .setListener(object : MediaController.Listener {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                    applySleepExtras(extras)
+                }
+            })
+            .buildAsync()
         controllerFuture = future
         future.addListener({
             val ok = runCatching {
@@ -134,9 +161,21 @@ class PlaybackController(context: Context) {
         mediaController?.let { syncFromController(it) }
     }
 
+    fun setAutoSkipOnError(enabled: Boolean) {
+        autoSkipOnError = enabled
+    }
+
+    fun dismissPlaybackError() {
+        _state.update { it.copy(lastPlaybackError = null) }
+    }
+
     private fun attachListener(controller: MediaController) {
         controller.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    consecutiveErrorCount = 0
+                    _state.update { it.copy(lastPlaybackError = null) }
+                }
                 syncFromController(controller)
                 if (isPlaying) startProgressLoop() else progressJob?.cancel()
             }
@@ -158,8 +197,37 @@ class PlaybackController(context: Context) {
                 syncFromController(controller)
             }
 
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                syncFromController(controller)
+            }
+
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 syncFromController(controller)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val trackTitle = _state.value.currentTrack?.title
+                    ?: controller.currentMediaItem?.mediaMetadata?.title?.toString()
+                    ?: "Audio Track"
+                val detail = error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.errorCodeName
+                val shouldAutoSkip = autoSkipOnError && controller.hasNextMediaItem() && consecutiveErrorCount < 3
+                _errors.tryEmit(
+                    PlaybackErrorEvent(
+                        trackTitle = trackTitle,
+                        detail = detail,
+                        autoSkipped = shouldAutoSkip,
+                    )
+                )
+                if (shouldAutoSkip) {
+                    consecutiveErrorCount++
+                    controller.seekToNextMediaItem()
+                    controller.prepare()
+                    controller.play()
+                } else {
+                    consecutiveErrorCount = 0
+                    _state.update { it.copy(lastPlaybackError = "$trackTitle: $detail") }
+                    syncFromController(controller)
+                }
             }
         })
         if (controller.isPlaying) startProgressLoop()
@@ -170,11 +238,18 @@ class PlaybackController(context: Context) {
         progressJob = scope.launch {
             while (isActive) {
                 mediaController?.let { ctrl ->
+                    val extras = ctrl.sessionExtras
+                    val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
+                    val sleepEndTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
+                    val sleepFade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
                     _state.update {
                         it.copy(
                             positionMs = ctrl.currentPosition.coerceAtLeast(0L),
                             durationMs = ctrl.duration.takeIf { d -> d > 0 } ?: (it.currentTrack?.durationMs ?: 0L),
                             systemVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
+                            sleepTimerRemainingMs = if (sleepRem > 0L) sleepRem else null,
+                            sleepTimerEndOfTrack = sleepEndTrack,
+                            sleepTimerFadeOut = sleepFade,
                         )
                     }
                 }
@@ -196,6 +271,11 @@ class PlaybackController(context: Context) {
             Player.REPEAT_MODE_ALL -> RepeatOption.ALL
             else -> RepeatOption.NONE
         }
+        val extras = controller.sessionExtras
+        val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
+        val sleepEndTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
+        val sleepFade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
+
         _state.update {
             it.copy(
                 currentTrack = current,
@@ -206,6 +286,10 @@ class PlaybackController(context: Context) {
                 durationMs = controller.duration.takeIf { d -> d > 0 } ?: (current?.durationMs ?: 0L),
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatOption = repeatOpt,
+                playbackSpeed = controller.playbackParameters.speed.coerceIn(0.5f, 2.0f),
+                sleepTimerRemainingMs = if (sleepRem > 0L) sleepRem else null,
+                sleepTimerEndOfTrack = sleepEndTrack,
+                sleepTimerFadeOut = sleepFade,
                 systemVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
                 maxSystemVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
             )
@@ -272,6 +356,8 @@ class PlaybackController(context: Context) {
     fun playQueue(queue: List<Track>, startIndex: Int = 0) {
         val ctrl = mediaController ?: return
         if (queue.isEmpty()) return
+        consecutiveErrorCount = 0
+        _state.update { it.copy(lastPlaybackError = null) }
         val safeIdx = startIndex.coerceIn(0, queue.lastIndex)
         ctrl.setMediaItems(queue.map(::trackToMediaItem), safeIdx, 0L)
         ctrl.prepare()
@@ -282,7 +368,10 @@ class PlaybackController(context: Context) {
     fun playFromQueueIndex(index: Int) {
         val ctrl = mediaController ?: return
         if (index in 0 until ctrl.mediaItemCount) {
+            consecutiveErrorCount = 0
+            _state.update { it.copy(lastPlaybackError = null) }
             ctrl.seekToDefaultPosition(index)
+            ctrl.prepare()
             ctrl.play()
         }
     }
@@ -292,6 +381,8 @@ class PlaybackController(context: Context) {
         if (ctrl.isPlaying) {
             ctrl.pause()
         } else {
+            consecutiveErrorCount = 0
+            _state.update { it.copy(lastPlaybackError = null) }
             if (ctrl.playbackState == Player.STATE_IDLE) {
                 ctrl.prepare()
             }
@@ -335,6 +426,59 @@ class PlaybackController(context: Context) {
 
     fun setRepeat(option: RepeatOption) {
         mediaController?.repeatMode = option.toPlayerRepeatMode()
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        mediaController?.setPlaybackSpeed(clamped)
+        _state.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun setSleepTimer(minutes: Int, endOfTrack: Boolean, fadeOut: Boolean) {
+        val ctrl = mediaController ?: return
+        val durationMs = if (endOfTrack) 0L else (minutes.coerceAtLeast(1) * 60_000L)
+        val args = Bundle().apply {
+            putLong(NexoPlaybackService.KEY_SLEEP_DURATION_MS, durationMs)
+            putBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, endOfTrack)
+            putBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, fadeOut)
+        }
+        val future = ctrl.sendCustomCommand(
+            SessionCommand(NexoPlaybackService.CMD_SET_SLEEP_TIMER, Bundle.EMPTY),
+            args,
+        )
+        future.addListener({
+            runCatching {
+                val res = future.get()
+                applySleepExtras(res.extras)
+            }
+        }, MoreExecutors.directExecutor())
+    }
+
+    fun cancelSleepTimer() {
+        val ctrl = mediaController ?: return
+        val future = ctrl.sendCustomCommand(
+            SessionCommand(NexoPlaybackService.CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY),
+            Bundle.EMPTY,
+        )
+        future.addListener({
+            runCatching {
+                val res = future.get()
+                applySleepExtras(res.extras)
+            }
+        }, MoreExecutors.directExecutor())
+    }
+
+    private fun applySleepExtras(extras: Bundle) {
+        val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
+        val endTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
+        val fade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = if (sleepRem > 0L) sleepRem else null,
+                sleepTimerEndOfTrack = endTrack,
+                sleepTimerFadeOut = fade,
+            )
+        }
     }
 
     fun setMusicVolumeFraction(fraction: Float) {

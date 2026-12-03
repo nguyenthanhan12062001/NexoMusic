@@ -4,22 +4,36 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.2",
-    "versionCode": 7,
-    "tag": "v1.1.2",
-    "releaseDate": "2026-12-02",
+    "versionName": "1.1.3",
+    "versionCode": 9,
+    "tag": "v1.1.3",
+    "releaseDate": "2026-12-03",
     "status": "draft",
-    "releaseNotes": "Expanded WAV playback compatibility (MS-ADPCM, IMA-ADPCM, G.711 A-law/mu-law, IEEE Float, WAVE_FORMAT_EXTENSIBLE, unfinalized mobile recorder headers, and container fallback for .wav-named recordings)."
+    "releaseNotes": "Fixed slow swipe-down/up Now Playing flicker; added Sleep Timer with 10s fade-out, Playback Speed (0.5x-2.0x), direct ACTION_VIEW file-manager playback, Folder & Recordings browsing, Playback error auto-skip feedback, and custom Track Metadata & Cover Art Editor."
   },
   "beta": {
-    "versionName": "1.2.0-beta.3",
-    "versionCode": 8,
-    "tag": "v1.2.0-beta.3",
-    "releaseDate": "2026-12-02",
+    "versionName": "1.2.0-beta.4",
+    "versionCode": 10,
+    "tag": "v1.2.0-beta.4",
+    "releaseDate": "2026-12-03",
     "status": "draft",
-    "releaseNotes": "Independent Beta channel baseline including v1.1.2 expanded WAV and voice-recorder playback compatibility."
+    "releaseNotes": "Beta baseline synced with v1.1.3 swipe-down gesture fix, Sleep Timer, Playback Speed, Folder/Recordings browsing, ACTION_VIEW, and Track Metadata Editor."
   },
   "history": [
+    {
+      "versionName": "1.1.3",
+      "versionCode": 9,
+      "channel": "stable",
+      "tag": "v1.1.3",
+      "releaseDate": "2026-12-03",
+      "notes": [
+        "Fixed Now Playing slow swipe-down and swipe-up flicker by tracking root screen coordinates, preventing premature layer unmounting, and using UNDISPATCHED snapTo updates",
+        "Added Sleep Timer bottom sheet (preset durations, End of Track, optional 10s volume fade-out, live countdown badge) and Playback Speed control (0.5x to 2.0x)",
+        "Added direct ACTION_VIEW audio opening from Android File Managers with immediate playback and Now Playing launch",
+        "Added Folder browsing and automatic Recordings separation with All/Music/Recordings filter chips in Library",
+        "Added clear playback error banner/snackbar feedback, Auto-skip unreadable tracks setting, and custom Track Metadata & Cover Art Editor"
+      ]
+    },
     {
       "versionName": "1.1.2",
       "versionCode": 7,

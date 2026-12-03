@@ -42,6 +42,8 @@ enum class LibraryCategoryFilter {
     ARTISTS,
     ALBUMS,
     GENRES,
+    FOLDERS,
+    RECORDINGS,
     RECENTLY_PLAYED,
 }
 
@@ -68,6 +70,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val uiMessages: SharedFlow<String> = _uiMessages.asSharedFlow()
+
+    private val _openNowPlayingRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val openNowPlayingRequests: SharedFlow<Unit> = _openNowPlayingRequests.asSharedFlow()
 
     val allTracks: StateFlow<List<Track>> = repository.allTracksFlow.stateIn(
         viewModelScope,
@@ -142,6 +147,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var startupTriggered = false
     private var restoredOnce = false
+    private var pendingExternalUri: Uri? = null
 
     init {
         // Keep PlaybackController catalog synchronized whenever imported/device tracks change later
@@ -150,6 +156,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (tracks.isNotEmpty() && _isAppReady.value) {
                     controller.updateCatalog(tracks)
                 }
+            }
+        }
+        viewModelScope.launch {
+            settings.collect { s ->
+                controller.setAutoSkipOnError(s.autoSkipOnError)
+            }
+        }
+        viewModelScope.launch {
+            controller.errors.collect { err ->
+                val msg = if (err.autoSkipped) {
+                    nexoApp.getString(R.string.msg_playback_error_skipped, err.trackTitle, err.detail)
+                } else {
+                    nexoApp.getString(R.string.msg_playback_error_stopped, err.trackTitle, err.detail)
+                }
+                _uiMessages.tryEmit(msg)
             }
         }
     }
@@ -204,6 +225,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             _isAppReady.value = true
+            pendingExternalUri?.let { uri ->
+                pendingExternalUri = null
+                playExternalUriNow(uri)
+            }
         }
     }
 
@@ -282,6 +307,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopPlayback() = controller.stopAndDismissService()
     fun setMusicVolumeFraction(fraction: Float) = controller.setMusicVolumeFraction(fraction)
     fun refreshSystemVolume() = controller.refreshSystemVolume()
+    fun setPlaybackSpeed(speed: Float) = controller.setPlaybackSpeed(speed)
+    fun setSleepTimer(minutes: Int, endOfTrack: Boolean, fadeOut: Boolean) =
+        controller.setSleepTimer(minutes, endOfTrack, fadeOut)
+    fun cancelSleepTimer() = controller.cancelSleepTimer()
+    fun dismissPlaybackError() = controller.dismissPlaybackError()
+
+    fun handleExternalAudioUri(uri: Uri) {
+        if (_isAppReady.value) {
+            playExternalUriNow(uri)
+        } else {
+            pendingExternalUri = uri
+        }
+    }
+
+    private fun playExternalUriNow(uri: Uri) {
+        viewModelScope.launch {
+            val track = withContext(Dispatchers.IO) {
+                repository.openExternalAudioUri(uri)
+            }
+            if (track != null) {
+                val baseQueue = allTracks.value.filter { it.id != track.id && repository.isTrackPlayable(it) }
+                controller.playQueue(listOf(track) + baseQueue, 0)
+                _openNowPlayingRequests.tryEmit(Unit)
+            } else {
+                _uiMessages.tryEmit(nexoApp.getString(R.string.msg_external_open_failed))
+            }
+        }
+    }
+
+    fun setAutoSkipOnError(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoSkipOnError(enabled) }
+    }
+
+    fun saveTrackMetadata(
+        trackId: String,
+        title: String,
+        artist: String,
+        album: String,
+        pickedCoverUri: Uri?,
+        keepExistingArtworkUri: String?,
+        resetCover: Boolean,
+    ) {
+        viewModelScope.launch {
+            repository.saveCustomTrackMetadata(
+                trackId = trackId,
+                title = title,
+                artist = artist,
+                album = album,
+                pickedCoverUri = pickedCoverUri,
+                keepExistingArtworkUri = keepExistingArtworkUri,
+                resetCover = resetCover,
+            )
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_track_metadata_saved))
+        }
+    }
+
+    fun resetTrackMetadata(trackId: String) {
+        viewModelScope.launch {
+            repository.resetTrackMetadata(trackId)
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_track_metadata_reset))
+        }
+    }
 
     fun toggleShuffle() {
         viewModelScope.launch {

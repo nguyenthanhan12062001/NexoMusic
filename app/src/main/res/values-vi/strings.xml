@@ -176,4 +176,42 @@
     <string name="discovery_zone_cover">Ảnh bìa: Vuốt trái/phải để đổi bài</string>
     <string name="discovery_equalizer_title">Equalizer 10 dải tần phần cứng</string>
     <string name="discovery_equalizer_body">Kéo từng thanh tần số, chọn nhanh 14 preset có sẵn hoặc lưu cấu hình riêng cùng Bass Boost, Virtualizer, Reverb và Cân bằng L/R.</string>
+
+    <!-- Sleep Timer & Playback Speed -->
+    <string name="now_playing_sleep_timer">Hẹn giờ tắt nhạc</string>
+    <string name="sleep_timer_subtitle">Tự động tạm dừng phát nhạc sau khoảng thời gian đã chọn</string>
+    <string name="sleep_timer_minutes_format">%1$d phút</string>
+    <string name="sleep_timer_end_of_track">Hết bài hiện tại</string>
+    <string name="sleep_timer_fade_out">Giảm dần âm lượng (10 giây)</string>
+    <string name="sleep_timer_cancel">Tắt hẹn giờ</string>
+    <string name="sleep_timer_active_fmt">Tắt sau %1$s</string>
+    <string name="now_playing_speed">Tốc độ phát</string>
+    <string name="speed_reset">Mặc định 1.0x</string>
+
+    <!-- Folders & Recordings -->
+    <string name="category_folders">Thư mục</string>
+    <string name="category_recordings">Ghi âm</string>
+    <string name="filter_all">Tất cả</string>
+    <string name="filter_music">Nhạc</string>
+    <string name="filter_recordings">Ghi âm</string>
+    <string name="folder_count_format">%1$d thư mục</string>
+
+    <!-- Playback Errors & Auto-Skip -->
+    <string name="settings_auto_skip_error">Tự chuyển bài khi gặp lỗi</string>
+    <string name="settings_auto_skip_error_sub">Tự động chuyển sang bài kế tiếp nếu tệp không phát được</string>
+    <string name="msg_playback_error_skipped">Đã bỏ qua \"%1$s\": %2$s</string>
+    <string name="msg_playback_error_stopped">Không thể phát \"%1$s\": %2$s</string>
+    <string name="msg_external_open_failed">Không thể mở tệp âm thanh đã chọn.</string>
+
+    <!-- Track Metadata & Cover Editor -->
+    <string name="action_edit_track">Sửa thông tin &amp; ảnh bìa</string>
+    <string name="editor_title">Chỉnh sửa thông tin bài hát</string>
+    <string name="editor_field_title">Tên bài hát</string>
+    <string name="editor_field_artist">Nghệ sĩ</string>
+    <string name="editor_field_album">Album</string>
+    <string name="editor_pick_cover">Chọn ảnh bìa</string>
+    <string name="editor_remove_cover">Dùng ảnh mặc định</string>
+    <string name="editor_reset_default">Khôi phục gốc</string>
+    <string name="msg_track_metadata_saved">Đã lưu thông tin bài hát</string>
+    <string name="msg_track_metadata_reset">Đã khôi phục thông tin gốc</string>
 </resources>

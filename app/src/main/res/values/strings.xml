@@ -176,4 +176,42 @@
     <string name="discovery_zone_cover">Artwork: Swipe Left/Right to Skip</string>
     <string name="discovery_equalizer_title">10-Band Hardware Equalizer</string>
     <string name="discovery_equalizer_body">Drag the frequency curve sliders, pick from 14 sound presets or save your own custom mix, plus Bass Boost, Virtualizer, Reverb, and L/R Balance.</string>
+
+    <!-- Sleep Timer & Playback Speed -->
+    <string name="now_playing_sleep_timer">Sleep Timer</string>
+    <string name="sleep_timer_subtitle">Automatically pause playback after a set duration</string>
+    <string name="sleep_timer_minutes_format">%1$d min</string>
+    <string name="sleep_timer_end_of_track">End of current track</string>
+    <string name="sleep_timer_fade_out">Fade out volume (10s)</string>
+    <string name="sleep_timer_cancel">Turn Off Timer</string>
+    <string name="sleep_timer_active_fmt">Pausing in %1$s</string>
+    <string name="now_playing_speed">Playback Speed</string>
+    <string name="speed_reset">Reset 1.0x</string>
+
+    <!-- Folders & Recordings -->
+    <string name="category_folders">Folders</string>
+    <string name="category_recordings">Recordings</string>
+    <string name="filter_all">All</string>
+    <string name="filter_music">Music</string>
+    <string name="filter_recordings">Recordings</string>
+    <string name="folder_count_format">%1$d folders</string>
+
+    <!-- Playback Errors & Auto-Skip -->
+    <string name="settings_auto_skip_error">Auto-skip unreadable tracks</string>
+    <string name="settings_auto_skip_error_sub">Automatically move to the next song on decoder error</string>
+    <string name="msg_playback_error_skipped">Skipped \"%1$s\": %2$s</string>
+    <string name="msg_playback_error_stopped">Cannot play \"%1$s\": %2$s</string>
+    <string name="msg_external_open_failed">Could not open selected audio file.</string>
+
+    <!-- Track Metadata & Cover Editor -->
+    <string name="action_edit_track">Edit info &amp; cover</string>
+    <string name="editor_title">Edit Track Info</string>
+    <string name="editor_field_title">Song title</string>
+    <string name="editor_field_artist">Artist</string>
+    <string name="editor_field_album">Album</string>
+    <string name="editor_pick_cover">Choose cover image</string>
+    <string name="editor_remove_cover">Use default cover</string>
+    <string name="editor_reset_default">Reset original</string>
+    <string name="msg_track_metadata_saved">Updated track details</string>
+    <string name="msg_track_metadata_reset">Restored original track details</string>
 </resources>

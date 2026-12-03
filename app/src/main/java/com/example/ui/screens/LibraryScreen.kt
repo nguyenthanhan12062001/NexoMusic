@@ -23,15 +23,19 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -112,6 +116,7 @@ fun LibraryScreen(
     onOpenCategory: (LibraryCategoryFilter?) -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
+    onEditTrack: (Track) -> Unit,
     onStopPlayback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -136,11 +141,14 @@ fun LibraryScreen(
                 onBack = { onOpenCategory(null) },
                 onPlayTrack = onPlayTrack,
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
+                onEditTrack = onEditTrack,
             )
         } else {
             val artistCount = remember(tracks) { tracks.map { it.artist }.distinct().size }
             val albumCount = remember(tracks) { tracks.map { it.album }.distinct().size }
             val genreCount = remember(tracks) { tracks.map { it.genre }.distinct().size }
+            val folderCount = remember(tracks) { tracks.map { it.folderName.ifBlank { "Music" } }.distinct().size }
+            val recordingCount = remember(tracks) { tracks.count { it.isRecording } }
 
             LazyColumn(
                 state = listState,
@@ -281,6 +289,31 @@ fun LibraryScreen(
                                     .testTag("category_genres"),
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CategoryCard(
+                                title = stringResource(R.string.category_folders),
+                                countLabel = stringResource(R.string.folder_count_format, folderCount),
+                                icon = Icons.Rounded.Folder,
+                                gradient = listOf(CategoryBlueStart, CategoryTealEnd),
+                                onClick = { onOpenCategory(LibraryCategoryFilter.FOLDERS) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_folders"),
+                            )
+                            CategoryCard(
+                                title = stringResource(R.string.category_recordings),
+                                countLabel = stringResource(R.string.count_songs_format, recordingCount),
+                                icon = Icons.Rounded.Mic,
+                                gradient = listOf(CategoryOrangeStart, CategoryPinkEnd),
+                                onClick = { onOpenCategory(LibraryCategoryFilter.RECORDINGS) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_recordings"),
+                            )
+                        }
                     }
                 }
 
@@ -341,6 +374,7 @@ fun LibraryScreen(
                             playlists = playlists,
                             onClick = { onPlayTrack(track, tracks) },
                             onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
+                            onEditTrack = { onEditTrack(track) },
                         )
                     }
                 }
@@ -581,6 +615,7 @@ fun TrackRowItem(
     playlists: List<Playlist>,
     onClick: () -> Unit,
     onAddToPlaylist: (Playlist) -> Unit,
+    onEditTrack: (() -> Unit)? = null,
     trailingRemoveAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -663,6 +698,16 @@ fun TrackRowItem(
                     onDismissRequest = { menuOpen = false },
                     containerColor = cs.surface,
                 ) {
+                    if (onEditTrack != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_edit_track), color = cs.onSurface) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.secondary) },
+                            onClick = {
+                                menuOpen = false
+                                onEditTrack()
+                            },
+                        )
+                    }
                     if (trailingRemoveAction != null) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_remove_from_playlist), color = cs.tertiary) },
@@ -692,6 +737,12 @@ fun TrackRowItem(
     }
 }
 
+private enum class AllSongsTypeFilter {
+    ALL,
+    MUSIC_ONLY,
+    RECORDINGS_ONLY,
+}
+
 @Composable
 private fun CategoryDetailView(
     category: LibraryCategoryFilter,
@@ -704,22 +755,56 @@ private fun CategoryDetailView(
     onBack: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
+    onEditTrack: (Track) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val titleRes = when (category) {
-        LibraryCategoryFilter.ALL_SONGS -> R.string.category_all_songs
-        LibraryCategoryFilter.ARTISTS -> R.string.category_artists
-        LibraryCategoryFilter.ALBUMS -> R.string.category_albums
-        LibraryCategoryFilter.GENRES -> R.string.category_genres
-        LibraryCategoryFilter.RECENTLY_PLAYED -> R.string.section_recently_played
+    val isDark = LocalNexoIsDarkTheme.current
+    var selectedFolder by remember(category) { mutableStateOf<String?>(null) }
+    var allSongsFilter by remember(category) { mutableStateOf(AllSongsTypeFilter.ALL) }
+
+    if (category == LibraryCategoryFilter.FOLDERS && selectedFolder != null) {
+        BackHandler { selectedFolder = null }
     }
 
-    val displayTracks = when (category) {
-        LibraryCategoryFilter.RECENTLY_PLAYED -> recentTracks
-        LibraryCategoryFilter.ARTISTS -> tracks.sortedBy { it.artist }
-        LibraryCategoryFilter.ALBUMS -> tracks.sortedBy { it.album }
-        LibraryCategoryFilter.GENRES -> tracks.sortedBy { it.genre }
-        LibraryCategoryFilter.ALL_SONGS -> tracks
+    val titleText = when {
+        category == LibraryCategoryFilter.FOLDERS && selectedFolder != null -> selectedFolder!!
+        category == LibraryCategoryFilter.ALL_SONGS -> stringResource(R.string.category_all_songs)
+        category == LibraryCategoryFilter.ARTISTS -> stringResource(R.string.category_artists)
+        category == LibraryCategoryFilter.ALBUMS -> stringResource(R.string.category_albums)
+        category == LibraryCategoryFilter.GENRES -> stringResource(R.string.category_genres)
+        category == LibraryCategoryFilter.FOLDERS -> stringResource(R.string.category_folders)
+        category == LibraryCategoryFilter.RECORDINGS -> stringResource(R.string.category_recordings)
+        else -> stringResource(R.string.section_recently_played)
+    }
+
+    val groupedFolders = remember(tracks) {
+        tracks.groupBy { it.folderName.ifBlank { "Music" } }
+            .entries
+            .sortedBy { it.key.lowercase() }
+            .map { it.key to it.value }
+    }
+
+    val displayTracks = remember(category, tracks, recentTracks, selectedFolder, allSongsFilter) {
+        when (category) {
+            LibraryCategoryFilter.RECENTLY_PLAYED -> recentTracks
+            LibraryCategoryFilter.ARTISTS -> tracks.sortedBy { it.artist }
+            LibraryCategoryFilter.ALBUMS -> tracks.sortedBy { it.album }
+            LibraryCategoryFilter.GENRES -> tracks.sortedBy { it.genre }
+            LibraryCategoryFilter.RECORDINGS -> tracks.filter { it.isRecording }
+            LibraryCategoryFilter.FOLDERS -> {
+                val folder = selectedFolder
+                if (folder != null) {
+                    tracks.filter { it.folderName.ifBlank { "Music" } == folder }
+                } else {
+                    emptyList()
+                }
+            }
+            LibraryCategoryFilter.ALL_SONGS -> when (allSongsFilter) {
+                AllSongsTypeFilter.ALL -> tracks
+                AllSongsTypeFilter.MUSIC_ONLY -> tracks.filter { !it.isRecording }
+                AllSongsTypeFilter.RECORDINGS_ONLY -> tracks.filter { it.isRecording }
+            }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -730,7 +815,13 @@ private fun CategoryDetailView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = onBack,
+                onClick = {
+                    if (category == LibraryCategoryFilter.FOLDERS && selectedFolder != null) {
+                        selectedFolder = null
+                    } else {
+                        onBack()
+                    }
+                },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("category_back_btn"),
@@ -742,33 +833,126 @@ private fun CategoryDetailView(
                 )
             }
             Text(
-                text = stringResource(titleRes),
+                text = titleText,
                 style = MaterialTheme.typography.titleLarge,
                 color = cs.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            val countText = if (category == LibraryCategoryFilter.FOLDERS && selectedFolder == null) {
+                stringResource(R.string.folder_count_format, groupedFolders.size)
+            } else {
+                stringResource(R.string.count_songs_format, displayTracks.size)
+            }
             Text(
-                text = stringResource(R.string.count_songs_format, displayTracks.size),
+                text = countText,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(end = 12.dp),
             )
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(displayTracks, key = { it.id }) { track ->
-                TrackRowItem(
-                    track = track,
-                    isCurrent = track.id == currentTrackId,
-                    isPlaying = isPlaying && track.id == currentTrackId,
-                    playlists = playlists,
-                    onClick = { onPlayTrack(track, displayTracks) },
-                    onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
-                )
+        if (category == LibraryCategoryFilter.ALL_SONGS) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    AllSongsTypeFilter.ALL to stringResource(R.string.filter_all),
+                    AllSongsTypeFilter.MUSIC_ONLY to stringResource(R.string.filter_music),
+                    AllSongsTypeFilter.RECORDINGS_ONLY to stringResource(R.string.filter_recordings),
+                ).forEach { (filterOpt, label) ->
+                    val selected = allSongsFilter == filterOpt
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) cs.primary else cs.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) cs.primary else cs.outline.copy(alpha = 0.45f),
+                        ),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { allSongsFilter = filterOpt },
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) cs.onPrimary else cs.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (category == LibraryCategoryFilter.FOLDERS && selectedFolder == null) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(groupedFolders, key = { it.first }) { (folderName, folderTracks) ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { selectedFolder = folderName }
+                            .testTag("folder_row_$folderName"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.90f),
+                        border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.22f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = cs.secondary,
+                                modifier = Modifier.size(30.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = folderName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.count_songs_format, folderTracks.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(displayTracks, key = { it.id }) { track ->
+                    TrackRowItem(
+                        track = track,
+                        isCurrent = track.id == currentTrackId,
+                        isPlaying = isPlaying && track.id == currentTrackId,
+                        playlists = playlists,
+                        onClick = { onPlayTrack(track, displayTracks) },
+                        onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
+                        onEditTrack = { onEditTrack(track) },
+                    )
+                }
             }
         }
     }
