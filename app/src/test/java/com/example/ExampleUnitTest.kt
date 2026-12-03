@@ -8,8 +8,23 @@ import com.example.data.model.BuiltInEqPresets
 import com.example.data.model.EqualizerState
 import com.example.data.model.PlaylistArtworkType
 import com.example.localization.LanguageManager
+import com.example.player.NexoWavExtractor
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.components.shouldTriggerSplashExit
+import androidx.media3.common.C
+import androidx.media3.common.DataReader
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.ParsableByteArray
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.TrackOutput
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -210,5 +225,266 @@ class ExampleUnitTest {
         assertEquals("ALAC", AudioFormats.resolveFormatLabel(null, "lossless.alac"))
         assertEquals("AIFF", AudioFormats.resolveFormatLabel(null, "studio.aiff"))
         assertEquals("MP3", AudioFormats.resolveFormatLabel("audio/mpeg", "song.mp3"))
+    }
+
+    @Test
+    fun `wav g711 alaw and mulaw decoders produce expected signed pcm range`() {
+        assertEquals(0, kotlin.math.abs(NexoWavExtractor.decodeMuLawSample(0xFF.toByte())))
+        assertTrue(NexoWavExtractor.decodeMuLawSample(0x00) < -30000)
+        assertTrue(NexoWavExtractor.decodeMuLawSample(0x80.toByte()) > 30000)
+
+        val aZero = NexoWavExtractor.decodeALawSample(0xD5.toByte())
+        assertTrue(kotlin.math.abs(aZero) <= 16)
+        assertTrue(NexoWavExtractor.decodeALawSample(0xAA.toByte()) > 30000)
+        assertTrue(NexoWavExtractor.decodeALawSample(0x2A) < -30000)
+    }
+
+    @Test
+    fun `wav ms adpcm and ima adpcm block decoders expand expected frame counts`() {
+        val msBlock = ByteArray(20).apply {
+            this[0] = 0 // predictor index
+            this[1] = 16 // delta lo
+            this[2] = 0 // delta hi
+        }
+        val defaultCoeffs = arrayOf(intArrayOf(256, 0))
+        val msDecoded = NexoWavExtractor.decodeMsAdpcmBlock(
+            block = msBlock,
+            blockLength = msBlock.size,
+            channels = 1,
+            maxSamplesPerBlock = 28,
+            coeffPairs = defaultCoeffs,
+        )
+        assertEquals(28 * 2, msDecoded.size)
+
+        val imaBlock = ByteArray(12).apply {
+            this[2] = 10 // initial stepIndex
+        }
+        val imaDecoded = NexoWavExtractor.decodeImaAdpcmBlock(
+            block = imaBlock,
+            blockLength = imaBlock.size,
+            channels = 1,
+            maxSamplesPerBlock = 17,
+        )
+        assertEquals(17 * 2, imaDecoded.size)
+    }
+
+    @Test
+    fun `nexo wav extractor sniffs riff wave and rejects non wave containers`() {
+        val extractor = NexoWavExtractor()
+        val riffHeader = "RIFF\u0024\u0000\u0000\u0000WAVE".encodeToByteArray()
+        assertTrue(extractor.sniff(InMemoryExtractorInput(riffHeader)))
+
+        val ftypMp4 = byteArrayOf(0, 0, 0, 20, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(), 'M'.code.toByte(), '4'.code.toByte(), 'A'.code.toByte(), ' '.code.toByte())
+        assertFalse(extractor.sniff(InMemoryExtractorInput(ftypMp4)))
+    }
+
+    @Test
+    fun `nexo wav extractor plays unfinalized zero-size data chunk with odd junk chunk and zero blockAlign`() {
+        val pcmPayload = byteArrayOf(1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0)
+        val header = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".encodeToByteArray())
+            putInt(0) // unfinalized RIFF size
+            put("WAVE".encodeToByteArray())
+            // Odd-sized JUNK chunk (3 bytes + 1 pad byte = 4 bytes)
+            put("JUNK".encodeToByteArray())
+            putInt(3)
+            put(byteArrayOf(1, 2, 3, 0))
+            // fmt chunk with blockAlign=0 quirk
+            put("fmt ".encodeToByteArray())
+            putInt(16)
+            putShort(1) // PCM
+            putShort(1) // mono
+            putInt(16000)
+            putInt(32000)
+            putShort(0) // malformed blockAlign=0
+            putShort(16)
+            // data chunk with unfinalized size=0
+            put("data".encodeToByteArray())
+            putInt(0)
+        }
+        val wavBytes = header.array().copyOf(header.position()) + pcmPayload
+
+        val extractor = NexoWavExtractor()
+        val capturedOutput = CapturingExtractorOutput()
+        extractor.init(capturedOutput)
+        val input = InMemoryExtractorInput(wavBytes)
+        val posHolder = PositionHolder()
+        var iterations = 0
+        while (iterations++ < 32) {
+            val res = extractor.read(input, posHolder)
+            if (res == Extractor.RESULT_END_OF_INPUT) break
+        }
+        assertEquals(MimeTypes.AUDIO_RAW, capturedOutput.format?.sampleMimeType)
+        assertEquals(16000, capturedOutput.format?.sampleRate)
+        assertEquals(pcmPayload.size, capturedOutput.emittedAudio.size())
+        assertTrue(capturedOutput.seekMap?.isSeekable == true)
+    }
+
+    @Test
+    fun `nexo wav extractor extracts ms adpcm wav and unknown-length unfinalized wav`() {
+        val msData = ByteArray(20).apply {
+            this[0] = 0
+            this[1] = 16
+        }
+        val msWavHeader = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".encodeToByteArray())
+            putInt(0xFFFFFFFF.toInt())
+            put("WAVE".encodeToByteArray())
+            put("fmt ".encodeToByteArray())
+            putInt(20)
+            putShort(0x0002) // MS-ADPCM
+            putShort(1)
+            putInt(8000)
+            putInt(4000)
+            putShort(20) // blockAlign
+            putShort(4) // bitsPerSample
+            putShort(2) // cbSize
+            putShort(28) // samplesPerBlock
+            put("data".encodeToByteArray())
+            putInt(0xFFFFFFFF.toInt())
+        }
+        val msWav = msWavHeader.array().copyOf(msWavHeader.position()) + msData
+        val msExtractor = NexoWavExtractor()
+        val msOutput = CapturingExtractorOutput()
+        msExtractor.init(msOutput)
+        val msInput = InMemoryExtractorInput(msWav, reportUnknownLength = true)
+        val posHolder = PositionHolder()
+        var steps = 0
+        while (steps++ < 32) {
+            if (msExtractor.read(msInput, posHolder) == Extractor.RESULT_END_OF_INPUT) break
+        }
+        assertEquals(MimeTypes.AUDIO_RAW, msOutput.format?.sampleMimeType)
+        assertEquals(C.ENCODING_PCM_16BIT, msOutput.format?.pcmEncoding)
+        assertEquals(28 * 2, msOutput.emittedAudio.size())
+        assertFalse(msOutput.seekMap?.isSeekable ?: true)
+    }
+
+    private class CapturingExtractorOutput : ExtractorOutput {
+        var format: Format? = null
+        var seekMap: SeekMap? = null
+        val emittedAudio = ByteArrayOutputStream()
+
+        override fun track(id: Int, type: Int): TrackOutput = object : TrackOutput {
+            override fun format(format: Format) {
+                this@CapturingExtractorOutput.format = format
+            }
+
+            override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
+                val tmp = ByteArray(length)
+                val read = input.read(tmp, 0, length)
+                if (read > 0) emittedAudio.write(tmp, 0, read)
+                return read
+            }
+
+            override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
+                emittedAudio.write(data.data, data.position, length)
+                data.skipBytes(length)
+            }
+
+            override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) = Unit
+        }
+
+        override fun endTracks() = Unit
+        override fun seekMap(seekMap: SeekMap) {
+            this.seekMap = seekMap
+        }
+    }
+
+    private class InMemoryExtractorInput(
+        private val data: ByteArray,
+        private val reportUnknownLength: Boolean = false,
+    ) : ExtractorInput {
+        private var pos = 0
+        private var peekPos = 0
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (pos >= data.size) return C.RESULT_END_OF_INPUT
+            val count = minOf(length, data.size - pos, 5) // force short unaligned reads
+            System.arraycopy(data, pos, buffer, offset, count)
+            pos += count
+            peekPos = pos
+            return count
+        }
+
+        override fun readFully(target: ByteArray, offset: Int, length: Int, allowEndOfInput: Boolean): Boolean {
+            if (pos >= data.size && allowEndOfInput) return false
+            if (pos + length > data.size) throw java.io.EOFException()
+            System.arraycopy(data, pos, target, offset, length)
+            pos += length
+            peekPos = pos
+            return true
+        }
+
+        override fun readFully(target: ByteArray, offset: Int, length: Int) {
+            readFully(target, offset, length, false)
+        }
+
+        override fun skip(length: Int): Int {
+            if (pos >= data.size) return C.RESULT_END_OF_INPUT
+            val count = minOf(length, data.size - pos)
+            pos += count
+            peekPos = pos
+            return count
+        }
+
+        override fun skipFully(length: Int, allowEndOfInput: Boolean): Boolean {
+            if (pos >= data.size && allowEndOfInput) return false
+            if (pos + length > data.size) throw java.io.EOFException()
+            pos += length
+            peekPos = pos
+            return true
+        }
+
+        override fun skipFully(length: Int) {
+            skipFully(length, false)
+        }
+
+        override fun peek(target: ByteArray, offset: Int, length: Int): Int {
+            if (peekPos >= data.size) return C.RESULT_END_OF_INPUT
+            val count = minOf(length, data.size - peekPos)
+            System.arraycopy(data, peekPos, target, offset, count)
+            peekPos += count
+            return count
+        }
+
+        override fun peekFully(target: ByteArray, offset: Int, length: Int, allowEndOfInput: Boolean): Boolean {
+            if (peekPos + length > data.size) {
+                if (allowEndOfInput) return false
+                throw java.io.EOFException()
+            }
+            System.arraycopy(data, peekPos, target, offset, length)
+            peekPos += length
+            return true
+        }
+
+        override fun peekFully(target: ByteArray, offset: Int, length: Int) {
+            peekFully(target, offset, length, false)
+        }
+
+        override fun advancePeekPosition(length: Int, allowEndOfInput: Boolean): Boolean {
+            if (peekPos + length > data.size) {
+                if (allowEndOfInput) return false
+                throw java.io.EOFException()
+            }
+            peekPos += length
+            return true
+        }
+
+        override fun advancePeekPosition(length: Int) {
+            advancePeekPosition(length, false)
+        }
+
+        override fun resetPeekPosition() {
+            peekPos = pos
+        }
+
+        override fun getPeekPosition(): Long = peekPos.toLong()
+        override fun getPosition(): Long = pos.toLong()
+        override fun getLength(): Long = if (reportUnknownLength) C.LENGTH_UNSET.toLong() else data.size.toLong()
+        override fun <E : Throwable?> setRetryPosition(position: Long, e: E) {
+            pos = position.toInt()
+            peekPos = pos
+            if (e != null) throw e
+        }
     }
 }

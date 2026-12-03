@@ -93,7 +93,7 @@ class MusicLibraryRepository(private val context: Context) {
         // Include non-IS_MUSIC audio files (e.g. FLAC, WAV, OPUS, OGG, M4A, MKA in Downloads/folders)
         // while excluding system ringtones, alarms, and notification tones.
         val selection = buildString {
-            append("${MediaStore.Audio.Media.DURATION} > 2000 AND ")
+            append("(${MediaStore.Audio.Media.DURATION} > 2000 OR ${MediaStore.Audio.Media.MIME_TYPE} LIKE '%wav%') AND ")
             append("(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR (")
             append("${MediaStore.Audio.Media.IS_RINGTONE} == 0 AND ")
             append("${MediaStore.Audio.Media.IS_ALARM} == 0 AND ")
@@ -135,9 +135,12 @@ class MusicLibraryRepository(private val context: Context) {
                     val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol) else null
                     val displayName = if (displayNameCol >= 0) cursor.getString(displayNameCol) else null
                     val isMusic = if (isMusicCol >= 0) cursor.getInt(isMusicCol) else 1
-                    val duration = cursor.getLong(durationCol).coerceAtLeast(1000L)
+                    val rawDuration = cursor.getLong(durationCol)
+                    val duration = rawDuration.coerceAtLeast(1000L)
+                    val isWav = mimeType?.contains("wav", ignoreCase = true) == true ||
+                        displayName?.endsWith(".wav", ignoreCase = true) == true
 
-                    if (isMusic == 0 && (!AudioFormats.isSupportedAudio(mimeType, displayName) || duration <= 4000L)) {
+                    if (isMusic == 0 && (!AudioFormats.isSupportedAudio(mimeType, displayName) || (!isWav && rawDuration <= 4000L))) {
                         continue
                     }
 

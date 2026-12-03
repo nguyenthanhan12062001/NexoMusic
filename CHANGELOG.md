@@ -2,6 +2,11 @@
 
 ## Stable Releases
 
+### [1.1.2] (versionCode: 7) — STABLE — 2026-12-02
+- Tag: `v1.1.2`
+- Added tolerant NexoWavExtractor supporting PCM (8/16/24/32-bit), IEEE Float (32/64-bit), MS-ADPCM, IMA-ADPCM, G.711 A-law/mu-law, WAVE_FORMAT_EXTENSIBLE, and MP3-in-WAV
+- Handled mobile voice-recorder header quirks (unfinalized 0/0xFFFFFFFF/0x7FFFFFFF data chunk sizes, zero blockAlign, odd chunk padding, and short WAV scans)
+
 ### [1.1.1] (versionCode: 5) — STABLE — 2026-12-02
 - Tag: `v1.1.1`
 - Added custom Media3 NexoBitmapLoader for lock screen and media notification artwork

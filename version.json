@@ -4,22 +4,33 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.1",
-    "versionCode": 5,
-    "tag": "v1.1.1",
+    "versionName": "1.1.2",
+    "versionCode": 7,
+    "tag": "v1.1.2",
     "releaseDate": "2026-12-02",
     "status": "draft",
-    "releaseNotes": "Reliable lock screen and media notification artwork fallback (MediaStore thumbnail, embedded cover art, and Nexo default album artwork when missing)."
+    "releaseNotes": "Expanded WAV playback compatibility (MS-ADPCM, IMA-ADPCM, G.711 A-law/mu-law, IEEE Float, WAVE_FORMAT_EXTENSIBLE, unfinalized mobile recorder headers, and container fallback for .wav-named recordings)."
   },
   "beta": {
-    "versionName": "1.2.0-beta.2",
-    "versionCode": 6,
-    "tag": "v1.2.0-beta.2",
+    "versionName": "1.2.0-beta.3",
+    "versionCode": 8,
+    "tag": "v1.2.0-beta.3",
     "releaseDate": "2026-12-02",
     "status": "draft",
-    "releaseNotes": "Independent Beta channel baseline including v1.1.1 lock screen and notification artwork fallback."
+    "releaseNotes": "Independent Beta channel baseline including v1.1.2 expanded WAV and voice-recorder playback compatibility."
   },
   "history": [
+    {
+      "versionName": "1.1.2",
+      "versionCode": 7,
+      "channel": "stable",
+      "tag": "v1.1.2",
+      "releaseDate": "2026-12-02",
+      "notes": [
+        "Added tolerant NexoWavExtractor supporting PCM (8/16/24/32-bit), IEEE Float (32/64-bit), MS-ADPCM, IMA-ADPCM, G.711 A-law/mu-law, WAVE_FORMAT_EXTENSIBLE, and MP3-in-WAV",
+        "Handled mobile voice-recorder header quirks (unfinalized 0/0xFFFFFFFF/0x7FFFFFFF data chunk sizes, zero blockAlign, odd chunk padding, and short WAV scans)"
+      ]
+    },
     {
       "versionName": "1.1.1",
       "versionCode": 5,
