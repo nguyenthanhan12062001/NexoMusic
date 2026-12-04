@@ -64,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -320,7 +322,9 @@ private fun NexoRootContent(
     val scrollBottomPadding = bottomNavHeightDp + if (hasActiveTrack) 84.dp else 18.dp
 
     val showOnboarding = discoveryState != null && discoveryState?.onboardingCompleted == false
-    val canSwipeTabs = expandProgress.value < 0.05f &&
+    val isNowPlayingCollapsed by remember { derivedStateOf { expandProgress.value < 0.05f } }
+    val isNowPlayingExpanded by remember { derivedStateOf { expandProgress.value > 0.85f } }
+    val canSwipeTabs = isNowPlayingCollapsed &&
         !isEqualizerOpen &&
         !isLanguagePickerOpen &&
         !isSearchOpen &&
@@ -332,7 +336,7 @@ private fun NexoRootContent(
         discoveryState = discoveryState,
         currentTab = pagerState.currentPage,
         hasActiveTrack = hasActiveTrack,
-        isNowPlayingExpanded = expandProgress.value > 0.85f,
+        isNowPlayingExpanded = isNowPlayingExpanded,
         isEqualizerOpen = isEqualizerOpen,
         isLanguagePickerOpen = isLanguagePickerOpen,
         isSearchOpen = isSearchOpen,
@@ -423,12 +427,15 @@ private fun NexoRootContent(
         }
 
         // Single Shared Bottom Navigation (ONLY Library, Playlist, Settings)
-        val navAlpha = (1f - expandProgress.value * 2.5f).coerceIn(0f, 1f)
-        if (navAlpha > 0f) {
+        val showBottomNav by remember { derivedStateOf { expandProgress.value < 0.42f } }
+        if (showBottomNav) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = (1f - expandProgress.value * 2.5f).coerceIn(0f, 1f)
+                    },
             ) {
                 NexoBottomNavigation(
                     selectedTab = pagerState.currentPage,

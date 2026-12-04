@@ -4,22 +4,34 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.3",
-    "versionCode": 9,
-    "tag": "v1.1.3",
+    "versionName": "1.1.4",
+    "versionCode": 11,
+    "tag": "v1.1.4",
     "releaseDate": "2026-12-03",
     "status": "draft",
-    "releaseNotes": "Fixed slow swipe-down/up Now Playing flicker; added Sleep Timer with 10s fade-out, Playback Speed (0.5x-2.0x), direct ACTION_VIEW file-manager playback, Folder & Recordings browsing, Playback error auto-skip feedback, and custom Track Metadata & Cover Art Editor."
+    "releaseNotes": "Eliminated slow swipe-down flicker in Now Playing via a stationary gesture wrapper, GPU-only graphicsLayer transitions, and derivedStateOf gating with zero per-frame recomposition or relayout."
   },
   "beta": {
-    "versionName": "1.2.0-beta.4",
-    "versionCode": 10,
-    "tag": "v1.2.0-beta.4",
+    "versionName": "1.2.0-beta.5",
+    "versionCode": 12,
+    "tag": "v1.2.0-beta.5",
     "releaseDate": "2026-12-03",
     "status": "draft",
-    "releaseNotes": "Beta baseline synced with v1.1.3 swipe-down gesture fix, Sleep Timer, Playback Speed, Folder/Recordings browsing, ACTION_VIEW, and Track Metadata Editor."
+    "releaseNotes": "Beta baseline synced with v1.1.4 GPU-only stationary-gesture Now Playing swipe transition."
   },
   "history": [
+    {
+      "versionName": "1.1.4",
+      "versionCode": 11,
+      "channel": "stable",
+      "tag": "v1.1.4",
+      "releaseDate": "2026-12-03",
+      "notes": [
+        "Rebuilt Now Playing swipe-to-minimize with a stationary full-screen gesture layer so pointer coordinates stay completely decoupled from visual sheet translation",
+        "Replaced per-frame layout offset/height/artwork resizing with GPU-only graphicsLayer translation, scale, and alpha fades using derivedStateOf gates",
+        "Added smooth GPU alpha fade to bottom navigation and eliminated per-frame recomposition across root screen content during slow drags"
+      ]
+    },
     {
       "versionName": "1.1.3",
       "versionCode": 9,

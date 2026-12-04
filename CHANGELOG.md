@@ -2,6 +2,12 @@
 
 ## Stable Releases
 
+### [1.1.4] (versionCode: 11) — STABLE — 2026-12-03
+- Tag: `v1.1.4`
+- Rebuilt Now Playing swipe-to-minimize with a stationary full-screen gesture layer so pointer coordinates stay completely decoupled from visual sheet translation
+- Replaced per-frame layout offset/height/artwork resizing with GPU-only graphicsLayer translation, scale, and alpha fades using derivedStateOf gates
+- Added smooth GPU alpha fade to bottom navigation and eliminated per-frame recomposition across root screen content during slow drags
+
 ### [1.1.3] (versionCode: 9) — STABLE — 2026-12-03
 - Tag: `v1.1.3`
 - Fixed Now Playing slow swipe-down and swipe-up flicker by tracking root screen coordinates, preventing premature layer unmounting, and using UNDISPATCHED snapTo updates

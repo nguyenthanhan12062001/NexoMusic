@@ -74,6 +74,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -89,13 +90,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -108,7 +108,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.RepeatOption
@@ -168,13 +167,8 @@ fun MiniAndNowPlayingContainer(
     val isDark = LocalNexoIsDarkTheme.current
     val overlaySecondaryText = Color.White.copy(alpha = 0.78f)
 
-    val progress = expandProgress.value.coerceIn(0f, 1f)
-    val isExpanded = progress > 0.5f
-
-    if (isExpanded) {
-        BackHandler {
-            scope.launch { expandProgress.animateTo(0f, tween(250)) }
-        }
+    val isExpanded by remember(expandProgress) {
+        derivedStateOf { expandProgress.value > 0.5f }
     }
 
     // Window-scoped brightness management (never mutates system-wide Settings)
@@ -198,14 +192,19 @@ fun MiniAndNowPlayingContainer(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
-    var isDraggingExpand by remember { mutableStateOf(false) }
-    var containerTopInRootPx by remember { mutableFloatStateOf(0f) }
+    var isDraggingFromMini by remember { mutableStateOf(false) }
+    var isDraggingFromFull by remember { mutableStateOf(false) }
+
+    if (isExpanded && !isDraggingFromFull) {
+        BackHandler {
+            scope.launch { expandProgress.animateTo(0f, tween(250)) }
+        }
+    }
 
     val latestPlaybackState by rememberUpdatedState(playbackState)
     val latestIsDraggingSeekbar by rememberUpdatedState(isDraggingSeekbar)
     val latestIsAdjustingVolume by rememberUpdatedState(isAdjustingVolume)
     val latestShowVolumeHud by rememberUpdatedState(showVolumeHud)
-    val latestContainerTopInRootPx by rememberUpdatedState(containerTopInRootPx)
 
     LaunchedEffect(playbackState.systemVolume, maxSystemVol, isAdjustingVolume, showVolumeHud) {
         if (!isAdjustingVolume) {
@@ -217,13 +216,17 @@ fun MiniAndNowPlayingContainer(
         }
     }
 
-    // Apply brightness to window only when Now Playing is open, restore automatic (-1f) when collapsed
-    DisposableEffect(isExpanded, localBrightness, savedPlayerBrightness) {
-        if (isExpanded && activity != null && savedPlayerBrightness > 0f) {
+    // Apply brightness to window while Now Playing is open or dragging; restore auto (-1f) only when collapsed
+    val isPastBrightnessThreshold by remember(expandProgress) {
+        derivedStateOf { expandProgress.value > 0.08f }
+    }
+    val playerBrightnessActive = isPastBrightnessThreshold || isDraggingFromFull || isDraggingFromMini
+    DisposableEffect(playerBrightnessActive, localBrightness, savedPlayerBrightness) {
+        if (playerBrightnessActive && activity != null && savedPlayerBrightness > 0f) {
             val lp = activity.window.attributes
             lp.screenBrightness = localBrightness.coerceIn(0.08f, 1f)
             activity.window.attributes = lp
-        } else if (!isExpanded && activity != null) {
+        } else if (!playerBrightnessActive && activity != null) {
             val lp = activity.window.attributes
             lp.screenBrightness = -1f
             activity.window.attributes = lp
@@ -252,43 +255,339 @@ fun MiniAndNowPlayingContainer(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val totalHeightPx = with(density) { maxHeight.toPx() }
-        val totalWidthPx = with(density) { maxWidth.toPx() }
+        val totalHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val totalWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val miniHeight = 62.dp
         val miniBottomOffset = bottomNavHeightDp + 8.dp
-
-        val containerTopOffsetDp = lerp(maxHeight - miniHeight - miniBottomOffset, 0.dp, progress)
-        val containerHeightDp = lerp(miniHeight, maxHeight, progress)
-        val containerHorizPad = lerp(12.dp, 0.dp, progress)
-        val containerCorner = lerp(18.dp, 0.dp, progress)
+        val dismissDistancePx = (totalHeightPx - with(density) { (miniHeight + miniBottomOffset).toPx() })
+            .coerceAtLeast(totalHeightPx * 0.72f)
 
         val miniSurfaceColor = cs.surfaceVariant.copy(alpha = if (isDark) 0.90f else 0.96f)
         val fullScrimColor = if (isDark) cs.background else MidnightNavy
-        val containerBgColor = lerpColor(miniSurfaceColor, fullScrimColor, (progress * 3f).coerceIn(0f, 1f))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = containerTopOffsetDp)
-                .height(containerHeightDp)
-                .onGloballyPositioned { coords ->
-                    containerTopInRootPx = coords.positionInRoot().y
+        // 1. MINIPLAYER BAR (stationary layout bounds; fades smoothly on GPU during transitions)
+        val showMiniLayer by remember(expandProgress) {
+            derivedStateOf { expandProgress.value < 0.65f }
+        }
+        if (showMiniLayer || isDraggingFromMini) {
+            val miniShape = RoundedCornerShape(18.dp)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 12.dp, end = 12.dp, bottom = miniBottomOffset)
+                    .fillMaxWidth()
+                    .height(miniHeight)
+                    .graphicsLayer {
+                        val p = expandProgress.value.coerceIn(0f, 1f)
+                        alpha = (1f - p * 2.4f).coerceIn(0f, 1f)
+                    }
+                    .clip(miniShape)
+                    .background(miniSurfaceColor)
+                    .border(1.dp, cs.secondary.copy(alpha = 0.28f), miniShape)
+                    .pointerInput(track.id) {
+                        val touchSlop = viewConfig.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startPos = down.position
+                            var draggingUp = false
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    val dx = change.position.x - startPos.x
+                                    val dy = change.position.y - startPos.y
+                                    if (!draggingUp && dy < -touchSlop && abs(dy) > abs(dx)) {
+                                        draggingUp = true
+                                        isDraggingFromMini = true
+                                    }
+                                    if (draggingUp) {
+                                        val upwardDist = (-dy - touchSlop).coerceAtLeast(0f)
+                                        val frac = (upwardDist / (totalHeightPx * 0.45f)).coerceIn(0f, 1f)
+                                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            expandProgress.snapTo(frac)
+                                        }
+                                        change.consume()
+                                    }
+                                }
+                            } finally {
+                                if (draggingUp) {
+                                    isDraggingFromMini = false
+                                    scope.launch {
+                                        if (expandProgress.value > 0.18f) {
+                                            expandProgress.animateTo(1f, tween(240))
+                                        } else {
+                                            expandProgress.animateTo(0f, tween(200))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .testTag("mini_player"),
+            ) {
+                LinearProgressIndicator(
+                    progress = { (displayPosMs.toFloat() / durationMs).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = cs.primary,
+                    trackColor = Color.Transparent,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Tappable content area expands to Now Playing
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable {
+                                scope.launch { expandProgress.animateTo(1f, tween(260)) }
+                            }
+                            .testTag("mini_player_expand_area"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AlbumArtwork(
+                            track = track,
+                            modifier = Modifier.size(42.dp),
+                            cornerRadius = 11.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    // Dedicated Play/Pause & Next buttons (do NOT open Now Playing)
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("mini_player_play_pause"),
+                    ) {
+                        Icon(
+                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(
+                                if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
+                            ),
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onNext,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("mini_player_next"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.action_next),
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
-                .padding(horizontal = containerHorizPad)
-                .clip(RoundedCornerShape(containerCorner))
-                .background(containerBgColor)
-                .border(
-                    width = if (progress < 0.5f) 1.dp else 0.dp,
-                    color = cs.secondary.copy(alpha = 0.28f * (1f - progress)),
-                    shape = RoundedCornerShape(containerCorner),
-                ),
-        ) {
-            // Full-screen Now Playing anime sunset background fading in with progress
-            if (progress > 0.01f) {
+            }
+        }
+
+        // 2. FULL NOW PLAYING LAYER
+        // Gesture pointerInput sits on this stationary full-screen Box so pointer coordinates NEVER shift during drag;
+        // visual sheet translates smoothly on GPU (graphicsLayer) with ZERO per-frame recomposition or layout passes.
+        val showFullLayer by remember(expandProgress) {
+            derivedStateOf { expandProgress.value > 0.001f }
+        }
+        if (showFullLayer || isDraggingFromFull) {
+            val sheetRoundedShape = remember {
+                RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            }
+            val artworkSize = 248.dp
+            val artworkCorner = 22.dp
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(track.id) {
+                        val touchSlop = viewConfig.touchSlop
+                        val longPressMs = viewConfig.longPressTimeoutMillis
+
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (latestIsDraggingSeekbar || latestIsAdjustingVolume || down.isConsumed) {
+                                return@awaitEachGesture
+                            }
+                            val startPos = down.position
+                            val zoneFraction = (startPos.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            // Left < 0.30 = Brightness / Long-press Rewind 2x
+                            // Center 0.30..0.70 = Swipe down to Minimize
+                            // Right > 0.70 = Volume / Long-press Fast-Forward 2x
+                            val isLeftZone = zoneFraction < 0.30f
+                            val isRightZone = zoneFraction > 0.70f
+
+                            var mode = 0 // 0=pending, 1=minimize, 2=brightness, 3=volume, 4=longpress_seek
+                            var dragStartY = startPos.y
+                            var startProgress = expandProgress.value.coerceIn(0f, 1f)
+
+                            val longPressJob = if (isLeftZone || isRightZone) {
+                                scope.launch {
+                                    delay(longPressMs)
+                                    if (mode == 0 && !latestIsDraggingSeekbar && !latestIsAdjustingVolume) {
+                                        mode = 4
+                                        val dir = if (isLeftZone) -1 else 1
+                                        activeSeekDirection = dir
+                                        seekPreviewMs = latestPlaybackState.positionMs
+                                        while (activeSeekDirection == dir) {
+                                            val nextMs = (seekPreviewMs + dir * 1000L).coerceIn(0L, durationMs)
+                                            seekPreviewMs = nextMs
+                                            onSeekTo(nextMs)
+                                            delay(500L)
+                                        }
+                                    }
+                                }
+                            } else null
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    if (mode == 0 && (change.isConsumed || latestIsDraggingSeekbar || latestIsAdjustingVolume)) {
+                                        longPressJob?.cancel()
+                                        break
+                                    }
+
+                                    val delta = change.positionChange()
+                                    val totalDx = change.position.x - startPos.x
+                                    val totalDy = change.position.y - startPos.y
+
+                                    if (mode == 0) {
+                                        if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
+                                            longPressJob?.cancel()
+                                            mode = when {
+                                                isLeftZone -> 2
+                                                isRightZone -> {
+                                                    isAdjustingVolume = true
+                                                    if (!latestShowVolumeHud) {
+                                                        val curState = latestPlaybackState
+                                                        localVolume = (curState.systemVolume.toFloat() / curState.maxSystemVolume.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                    }
+                                                    3
+                                                }
+                                                totalDy > 0f || expandProgress.value < 0.98f -> {
+                                                    isDraggingFromFull = true
+                                                    dragStartY = change.position.y
+                                                    startProgress = expandProgress.value.coerceIn(0f, 1f)
+                                                    1
+                                                }
+                                                else -> -1 // ignore upward swipe when already fully expanded
+                                            }
+                                        } else if (abs(totalDx) > touchSlop) {
+                                            longPressJob?.cancel()
+                                            mode = -1
+                                        }
+                                    }
+
+                                    when (mode) {
+                                        1 -> {
+                                            val dragDeltaY = change.position.y - dragStartY
+                                            val nextFrac = (startProgress - dragDeltaY / (totalHeightPx * 0.55f)).coerceIn(0f, 1f)
+                                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                                expandProgress.snapTo(nextFrac)
+                                            }
+                                            change.consume()
+                                        }
+                                        2 -> {
+                                            val step = -delta.y / (totalHeightPx * 0.5f)
+                                            localBrightness = (localBrightness + step).coerceIn(0.08f, 1f)
+                                            onSavePlayerBrightness(localBrightness)
+                                            activity?.window?.let { win ->
+                                                val lp = win.attributes
+                                                lp.screenBrightness = localBrightness
+                                                win.attributes = lp
+                                            }
+                                            showBrightnessHud = true
+                                            scheduleHudDismiss()
+                                            change.consume()
+                                        }
+                                        3 -> {
+                                            val step = -delta.y / (totalHeightPx * 0.5f)
+                                            localVolume = (localVolume + step).coerceIn(0f, 1f)
+                                            onVolumeFractionChange(localVolume)
+                                            showVolumeHud = true
+                                            scheduleHudDismiss()
+                                            change.consume()
+                                        }
+                                        4 -> {
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            } finally {
+                                longPressJob?.cancel()
+                                if (mode == 3) {
+                                    isAdjustingVolume = false
+                                }
+                                if (activeSeekDirection != null) {
+                                    activeSeekDirection = null
+                                }
+                                if (mode == 1) {
+                                    isDraggingFromFull = false
+                                    scope.launch {
+                                        if (expandProgress.value < 0.78f) {
+                                            expandProgress.animateTo(0f, tween(240))
+                                        } else {
+                                            expandProgress.animateTo(1f, tween(200))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .testTag("now_playing_screen"),
+            ) {
+                // Dim scrim behind sliding Now Playing card
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(progress),
+                        .graphicsLayer {
+                            val p = expandProgress.value.coerceIn(0f, 1f)
+                            alpha = (p * 0.72f).coerceIn(0f, 1f)
+                        }
+                        .background(fullScrimColor),
+                )
+
+                // Translating full-screen Now Playing sheet (fixed measured size -> zero recomposition or relayout during drag)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = expandProgress.value.coerceIn(0f, 1f)
+                            translationY = (1f - p) * dismissDistancePx
+                            alpha = ((p - 0.02f) / 0.25f).coerceIn(0f, 1f)
+                            val scale = 0.94f + 0.06f * p
+                            scaleX = scale
+                            scaleY = scale
+                            shape = if (p >= 0.99f) RectangleShape else sheetRoundedShape
+                            clip = true
+                        }
+                        .background(fullScrimColor),
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_bg_now_playing),
@@ -309,292 +608,7 @@ fun MiniAndNowPlayingContainer(
                                 )
                             )
                     )
-                }
-            }
 
-            // MINIPLAYER LAYER (fades out cleanly as it expands)
-            if (progress < 0.85f) {
-                val miniAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(miniAlpha)
-                        .pointerInput(track.id) {
-                            val touchSlop = viewConfig.touchSlop
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val startScreenX = down.position.x
-                                val startScreenY = latestContainerTopInRootPx + down.position.y
-                                var draggingUp = false
-                                var dragStartScreenY = startScreenY
-                                try {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) break
-                                        val curScreenY = latestContainerTopInRootPx + change.position.y
-                                        val dx = change.position.x - startScreenX
-                                        val dy = curScreenY - startScreenY
-                                        if (!draggingUp && dy < -touchSlop && abs(dy) > abs(dx)) {
-                                            draggingUp = true
-                                            isDraggingExpand = true
-                                            dragStartScreenY = curScreenY
-                                        }
-                                        if (draggingUp) {
-                                            val upwardDist = (dragStartScreenY - curScreenY).coerceAtLeast(0f)
-                                            val frac = (upwardDist / (totalHeightPx * 0.45f)).coerceIn(0f, 1f)
-                                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                                expandProgress.snapTo(frac)
-                                            }
-                                            change.consume()
-                                        }
-                                    }
-                                } finally {
-                                    if (draggingUp) {
-                                        isDraggingExpand = false
-                                        scope.launch {
-                                            if (expandProgress.value > 0.18f) {
-                                                expandProgress.animateTo(1f, tween(240))
-                                            } else {
-                                                expandProgress.animateTo(0f, tween(200))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .testTag("mini_player"),
-                ) {
-                    LinearProgressIndicator(
-                        progress = { (displayPosMs.toFloat() / durationMs).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = cs.primary,
-                        trackColor = Color.Transparent,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Tappable content area expands to Now Playing
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable {
-                                    scope.launch { expandProgress.animateTo(1f, tween(260)) }
-                                }
-                                .testTag("mini_player_expand_area"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AlbumArtwork(
-                                track = track,
-                                modifier = Modifier.size(42.dp),
-                                cornerRadius = 11.dp,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = track.artist,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        // Dedicated Play/Pause & Next buttons (do NOT open Now Playing)
-                        IconButton(
-                            onClick = onTogglePlayPause,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("mini_player_play_pause"),
-                        ) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(
-                                    if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
-                                ),
-                                tint = cs.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = onNext,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("mini_player_next"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = stringResource(R.string.action_next),
-                                tint = cs.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // FULL NOW PLAYING LAYER (fades in smoothly with progress + holds all gestures)
-            if (progress > 0.01f || isDraggingExpand) {
-                val fullAlpha = ((progress - 0.04f) / 0.96f).coerceIn(0f, 1f)
-                val artworkSize = lerp(80.dp, 248.dp, progress)
-                val artworkCorner = lerp(12.dp, 22.dp, progress)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(fullAlpha)
-                        .pointerInput(track.id) {
-                            val touchSlop = viewConfig.touchSlop
-                            val longPressMs = viewConfig.longPressTimeoutMillis
-
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                if (latestIsDraggingSeekbar || latestIsAdjustingVolume || down.isConsumed) {
-                                    return@awaitEachGesture
-                                }
-                                val startPos = down.position
-                                val startScreenY = latestContainerTopInRootPx + down.position.y
-                                val zoneFraction = (startPos.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                // Left < 0.30 = Brightness / Long-press Rewind 2x
-                                // Center 0.30..0.70 = Swipe down to Minimize
-                                // Right > 0.70 = Volume / Long-press Fast-Forward 2x
-                                val isLeftZone = zoneFraction < 0.30f
-                                val isRightZone = zoneFraction > 0.70f
-
-                                var mode = 0 // 0=pending, 1=minimize, 2=brightness, 3=volume, 4=longpress_seek
-                                var modeStartScreenY = startScreenY
-
-                                val longPressJob = if (isLeftZone || isRightZone) {
-                                    scope.launch {
-                                        delay(longPressMs)
-                                        if (mode == 0 && !latestIsDraggingSeekbar && !latestIsAdjustingVolume) {
-                                            mode = 4
-                                            val dir = if (isLeftZone) -1 else 1
-                                            activeSeekDirection = dir
-                                            seekPreviewMs = latestPlaybackState.positionMs
-                                            while (activeSeekDirection == dir) {
-                                                val nextMs = (seekPreviewMs + dir * 1000L).coerceIn(0L, durationMs)
-                                                seekPreviewMs = nextMs
-                                                onSeekTo(nextMs)
-                                                delay(500L)
-                                            }
-                                        }
-                                    }
-                                } else null
-
-                                try {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) break
-                                        if (mode == 0 && (change.isConsumed || latestIsDraggingSeekbar || latestIsAdjustingVolume)) {
-                                            longPressJob?.cancel()
-                                            break
-                                        }
-
-                                        val delta = change.positionChange()
-                                        val curScreenY = latestContainerTopInRootPx + change.position.y
-                                        val totalDx = change.position.x - startPos.x
-                                        val totalDy = curScreenY - startScreenY
-
-                                        if (mode == 0) {
-                                            if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
-                                                longPressJob?.cancel()
-                                                mode = when {
-                                                    isLeftZone -> 2
-                                                    isRightZone -> {
-                                                        isAdjustingVolume = true
-                                                        if (!latestShowVolumeHud) {
-                                                            val curState = latestPlaybackState
-                                                            localVolume = (curState.systemVolume.toFloat() / curState.maxSystemVolume.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                        }
-                                                        3
-                                                    }
-                                                    totalDy > 0f -> {
-                                                        isDraggingExpand = true
-                                                        modeStartScreenY = curScreenY
-                                                        1
-                                                    }
-                                                    else -> -1 // ignore upward swipe in center
-                                                }
-                                            } else if (abs(totalDx) > touchSlop) {
-                                                longPressJob?.cancel()
-                                                mode = -1
-                                            }
-                                        }
-
-                                        when (mode) {
-                                            1 -> {
-                                                val dragDownDist = (curScreenY - modeStartScreenY).coerceAtLeast(0f)
-                                                val nextFrac = (1f - dragDownDist / (totalHeightPx * 0.55f)).coerceIn(0f, 1f)
-                                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                                    expandProgress.snapTo(nextFrac)
-                                                }
-                                                change.consume()
-                                            }
-                                            2 -> {
-                                                val step = -delta.y / (totalHeightPx * 0.5f)
-                                                localBrightness = (localBrightness + step).coerceIn(0.08f, 1f)
-                                                onSavePlayerBrightness(localBrightness)
-                                                activity?.window?.let { win ->
-                                                    val lp = win.attributes
-                                                    lp.screenBrightness = localBrightness
-                                                    win.attributes = lp
-                                                }
-                                                showBrightnessHud = true
-                                                scheduleHudDismiss()
-                                                change.consume()
-                                            }
-                                            3 -> {
-                                                val step = -delta.y / (totalHeightPx * 0.5f)
-                                                localVolume = (localVolume + step).coerceIn(0f, 1f)
-                                                onVolumeFractionChange(localVolume)
-                                                showVolumeHud = true
-                                                scheduleHudDismiss()
-                                                change.consume()
-                                            }
-                                            4 -> {
-                                                change.consume()
-                                            }
-                                        }
-                                    }
-                                } finally {
-                                    longPressJob?.cancel()
-                                    if (mode == 3) {
-                                        isAdjustingVolume = false
-                                    }
-                                    if (activeSeekDirection != null) {
-                                        activeSeekDirection = null
-                                    }
-                                    if (mode == 1) {
-                                        isDraggingExpand = false
-                                        scope.launch {
-                                            if (expandProgress.value < 0.78f) {
-                                                expandProgress.animateTo(0f, tween(240))
-                                            } else {
-                                                expandProgress.animateTo(1f, tween(200))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .testTag("now_playing_screen"),
-                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
