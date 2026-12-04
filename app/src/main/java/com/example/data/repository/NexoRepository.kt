@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -94,7 +95,7 @@ class NexoRepository(context: Context) {
                     artworkUri = ov.customArtworkUri?.takeIf { it.isNotBlank() } ?: track.artworkUri,
                 )
             }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val playlistsFlow: Flow<List<Playlist>> = db.playlistDao().observePlaylistsWithCounts().map { rows ->
         rows.map { r ->
@@ -106,7 +107,7 @@ class NexoRepository(context: Context) {
                 isBuiltIn = r.isBuiltIn,
             )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val recentTrackIdsFlow: Flow<List<String>> = db.recentlyPlayedDao().observeRecentTrackIds()
 
@@ -123,7 +124,7 @@ class NexoRepository(context: Context) {
                 reverbPreset = parseEnumOrDefault(e.reverbPresetName, ReverbPresetOption.NONE),
             )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observePlaylistTrackIds(playlistId: Long): Flow<List<String>> =
         db.playlistDao().observeTrackIdsForPlaylist(playlistId)

@@ -1,8 +1,10 @@
 package com.example.data.model
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
 import com.example.R
 
+@Immutable
 data class Track(
     val id: String,
     val title: String,

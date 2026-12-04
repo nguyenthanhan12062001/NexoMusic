@@ -97,6 +97,38 @@ import com.example.ui.theme.MidnightNavy
 import com.example.ui.theme.TextPrimaryWhite
 import com.example.ui.viewmodel.LibraryCategoryFilter
 
+internal data class LibraryCounts(
+    val artistCount: Int,
+    val albumCount: Int,
+    val genreCount: Int,
+    val folderCount: Int,
+    val recordingCount: Int,
+)
+
+internal fun computeLibraryCounts(tracks: List<Track>): LibraryCounts {
+    if (tracks.isEmpty()) return LibraryCounts(0, 0, 0, 0, 0)
+    val artists = HashSet<String>(tracks.size)
+    val albums = HashSet<String>(tracks.size)
+    val genres = HashSet<String>(tracks.size)
+    val folders = HashSet<String>()
+    var recordings = 0
+    for (i in tracks.indices) {
+        val t = tracks[i]
+        artists.add(t.artist)
+        albums.add(t.album)
+        genres.add(t.genre)
+        folders.add(t.folderName.ifBlank { "Music" })
+        if (t.isRecording) recordings++
+    }
+    return LibraryCounts(
+        artistCount = artists.size,
+        albumCount = albums.size,
+        genreCount = genres.size,
+        folderCount = folders.size,
+        recordingCount = recordings,
+    )
+}
+
 @Composable
 fun LibraryScreen(
     tracks: List<Track>,
@@ -144,11 +176,8 @@ fun LibraryScreen(
                 onEditTrack = onEditTrack,
             )
         } else {
-            val artistCount = remember(tracks) { tracks.map { it.artist }.distinct().size }
-            val albumCount = remember(tracks) { tracks.map { it.album }.distinct().size }
-            val genreCount = remember(tracks) { tracks.map { it.genre }.distinct().size }
-            val folderCount = remember(tracks) { tracks.map { it.folderName.ifBlank { "Music" } }.distinct().size }
-            val recordingCount = remember(tracks) { tracks.count { it.isRecording } }
+            val counts = remember(tracks) { computeLibraryCounts(tracks) }
+            val previewTracks = remember(tracks) { tracks.take(10) }
 
             LazyColumn(
                 state = listState,
@@ -260,7 +289,7 @@ fun LibraryScreen(
                             )
                             CategoryCard(
                                 title = stringResource(R.string.category_artists),
-                                countLabel = stringResource(R.string.count_items_format, artistCount),
+                                countLabel = stringResource(R.string.count_items_format, counts.artistCount),
                                 icon = Icons.Rounded.Person,
                                 gradient = listOf(CategoryTealStart, CategoryTealEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.ARTISTS) },
@@ -270,7 +299,7 @@ fun LibraryScreen(
                             )
                             CategoryCard(
                                 title = stringResource(R.string.category_albums),
-                                countLabel = stringResource(R.string.count_items_format, albumCount),
+                                countLabel = stringResource(R.string.count_items_format, counts.albumCount),
                                 icon = Icons.Rounded.Album,
                                 gradient = listOf(CategoryBlueStart, CategoryBlueEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.ALBUMS) },
@@ -280,7 +309,7 @@ fun LibraryScreen(
                             )
                             CategoryCard(
                                 title = stringResource(R.string.category_genres),
-                                countLabel = stringResource(R.string.count_items_format, genreCount),
+                                countLabel = stringResource(R.string.count_items_format, counts.genreCount),
                                 icon = Icons.Rounded.Category,
                                 gradient = listOf(CategoryOrangeStart, CategoryOrangeEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.GENRES) },
@@ -295,7 +324,7 @@ fun LibraryScreen(
                         ) {
                             CategoryCard(
                                 title = stringResource(R.string.category_folders),
-                                countLabel = stringResource(R.string.folder_count_format, folderCount),
+                                countLabel = stringResource(R.string.folder_count_format, counts.folderCount),
                                 icon = Icons.Rounded.Folder,
                                 gradient = listOf(CategoryBlueStart, CategoryTealEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.FOLDERS) },
@@ -305,7 +334,7 @@ fun LibraryScreen(
                             )
                             CategoryCard(
                                 title = stringResource(R.string.category_recordings),
-                                countLabel = stringResource(R.string.count_songs_format, recordingCount),
+                                countLabel = stringResource(R.string.count_songs_format, counts.recordingCount),
                                 icon = Icons.Rounded.Mic,
                                 gradient = listOf(CategoryOrangeStart, CategoryPinkEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.RECORDINGS) },
@@ -366,7 +395,7 @@ fun LibraryScreen(
                         }
                     }
                 } else {
-                    itemsIndexed(tracks.take(10), key = { _, t -> t.id }) { _, track ->
+                    itemsIndexed(previewTracks, key = { _, t -> t.id }) { _, track ->
                         TrackRowItem(
                             track = track,
                             isCurrent = track.id == currentTrackId,

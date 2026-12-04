@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import kotlin.math.roundToInt
 import androidx.annotation.OptIn
+import androidx.compose.runtime.Immutable
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -50,12 +51,12 @@ data class PlaybackErrorEvent(
     val autoSkipped: Boolean,
 )
 
+@Immutable
 data class PlaybackUiState(
     val currentTrack: Track? = null,
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
-    val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = true,
     val repeatOption: RepeatOption = RepeatOption.NONE,
@@ -69,6 +70,7 @@ data class PlaybackUiState(
     val eqCapabilities: EqCapabilities = EqCapabilities(),
 )
 
+@Immutable
 data class EqCapabilities(
     val eqSupported: Boolean = true,
     val bassSupported: Boolean = true,
@@ -105,6 +107,9 @@ class PlaybackController(context: Context) {
         )
     )
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val playbackPositionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -239,16 +244,12 @@ class PlaybackController(context: Context) {
         progressJob = scope.launch {
             while (isActive) {
                 mediaController?.let { ctrl ->
-                    val (sleepRem, sleepEndTrack, sleepFade) = parseSleepExtras(ctrl.sessionExtras)
-                    _state.update {
-                        it.copy(
-                            positionMs = ctrl.currentPosition.coerceAtLeast(0L),
-                            durationMs = ctrl.duration.takeIf { d -> d > 0 } ?: (it.currentTrack?.durationMs ?: 0L),
-                            systemVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
-                            sleepTimerRemainingMs = sleepRem,
-                            sleepTimerEndOfTrack = sleepEndTrack,
-                            sleepTimerFadeOut = sleepFade,
-                        )
+                    _positionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
+                    val resolvedDuration = ctrl.duration.takeIf { d -> d > 0 } ?: (_state.value.currentTrack?.durationMs ?: 0L)
+                    if (resolvedDuration != _state.value.durationMs) {
+                        _state.update {
+                            if (it.durationMs == resolvedDuration) it else it.copy(durationMs = resolvedDuration)
+                        }
                     }
                 }
                 delay(250L)
@@ -275,6 +276,7 @@ class PlaybackController(context: Context) {
             else -> RepeatOption.NONE
         }
         val (sleepRem, sleepEndTrack, sleepFade) = parseSleepExtras(controller.sessionExtras)
+        _positionMs.value = controller.currentPosition.coerceAtLeast(0L)
 
         _state.update {
             it.copy(
@@ -282,7 +284,6 @@ class PlaybackController(context: Context) {
                 queue = queue,
                 currentIndex = activeIdx,
                 isPlaying = controller.isPlaying,
-                positionMs = controller.currentPosition.coerceAtLeast(0L),
                 durationMs = controller.duration.takeIf { d -> d > 0 } ?: (current?.durationMs ?: 0L),
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatOption = repeatOpt,
@@ -412,7 +413,7 @@ class PlaybackController(context: Context) {
         val maxDur = ctrl.duration.takeIf { it > 0 } ?: (_state.value.currentTrack?.durationMs ?: 0L)
         val clamped = positionMs.coerceIn(0L, maxDur.coerceAtLeast(0L))
         ctrl.seekTo(clamped)
-        _state.update { it.copy(positionMs = clamped) }
+        _positionMs.value = clamped
     }
 
     fun setShuffle(enabled: Boolean) {
@@ -462,13 +463,12 @@ class PlaybackController(context: Context) {
     }
 
     fun setMusicVolumeFraction(fraction: Float) {
-        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val maxVol = _state.value.maxSystemVolume.coerceAtLeast(1)
         val target = (fraction.coerceIn(0f, 1f) * maxVol).roundToInt().coerceIn(0, maxVol)
-        val currentActual = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        if (currentActual != target) {
+        if (_state.value.systemVolume != target) {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            updateVolumeState(target, maxVol)
         }
-        updateVolumeState(target, maxVol)
     }
 
     fun refreshSystemVolume() {
@@ -537,7 +537,8 @@ class PlaybackController(context: Context) {
     fun stopAndDismissService() {
         val ctrl = mediaController ?: return
         ctrl.sendCustomCommand(SessionCommand(NexoPlaybackService.CMD_STOP_SERVICE, Bundle.EMPTY), Bundle.EMPTY)
-        _state.update { it.copy(isPlaying = false, positionMs = 0L) }
+        _positionMs.value = 0L
+        _state.update { it.copy(isPlaying = false) }
     }
 
     fun release() {

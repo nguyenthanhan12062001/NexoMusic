@@ -2,6 +2,14 @@
 
 ## Stable Releases
 
+### [1.1.8] (versionCode: 19) — STABLE — 2026-12-04
+- Tag: `v1.1.8`
+- Separated playbackPositionMs from PlaybackUiState and isolated position collection into tiny MiniPlayerProgressBar and NowPlayingSeekBarSection composables, cutting root and Now Playing recompositions during playback from 4Hz to 0Hz
+- Eliminated redundant 4Hz AudioManager/Bundle Binder IPC polling in PlaybackController, cached stream max volume, throttled window screenBrightness updates, and deferred DataStore brightness persistence until drag completion
+- Configured Coil ImageLoaderFactory with 20% memory cache, 48MB disk cache, and RGB_565 decoding; removed per-row Compose Crossfade wrappers inside AlbumArtwork and added target decode sizing (192px thumbnails / 512px cover art)
+- Annotated Track, Playlist, EqPreset, EqualizerState, PlaybackUiState, EqCapabilities, UserSettingsData, PlaybackSnapshot, and OnboardingDiscoveryState with @Immutable, added queue LazyColumn keys, and consolidated Library category counting into a single pass
+- Cached Canvas Path/Brush/Offset buffers in EqFrequencyCurveCanvas and StarryDarkFantasyBackdrop, reduced offscreen pager pre-composition to 1 page, and offloaded repository/ViewModel flow transforms to Dispatchers.Default
+
 ### [1.1.7] (versionCode: 17) — STABLE — 2026-12-04
 - Tag: `v1.1.7`
 - Added AdaptiveRefreshRateManager and pure policy engine to automatically detect Display supported modes (including non-integer refresh rates), monitor DisplayListener/Battery Saver/Thermal status, and coordinate VSYNC/ARR frame rate without any manual FPS settings

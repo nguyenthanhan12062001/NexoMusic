@@ -4,22 +4,36 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.7",
-    "versionCode": 17,
-    "tag": "v1.1.7",
+    "versionName": "1.1.8",
+    "versionCode": 19,
+    "tag": "v1.1.8",
     "releaseDate": "2026-12-04",
     "status": "draft",
-    "releaseNotes": "Added automatic Adaptive High Refresh Rate optimization supporting 60/90/120Hz+ and fractional display modes with battery/thermal protection, and unified Playlist photo background across Library and Settings."
+    "releaseNotes": "Android Smoothness Performance Audit: isolated playback progress ticks from root UI recomposition, eliminated 4Hz Binder IPC polling and per-move DataStore disk writes, added size-bounded Coil caching with RGB_565 decoding, marked Compose models @Immutable, and offloaded flow transforms off the main thread."
   },
   "beta": {
-    "versionName": "1.2.0-beta.8",
-    "versionCode": 18,
-    "tag": "v1.2.0-beta.8",
+    "versionName": "1.2.0-beta.9",
+    "versionCode": 20,
+    "tag": "v1.2.0-beta.9",
     "releaseDate": "2026-12-04",
     "status": "draft",
-    "releaseNotes": "Beta baseline synced with v1.1.7 adaptive refresh rate optimization and unified Library/Settings photo backdrop."
+    "releaseNotes": "Beta baseline synced with v1.1.8 Android smoothness and responsiveness optimizations."
   },
   "history": [
+    {
+      "versionName": "1.1.8",
+      "versionCode": 19,
+      "channel": "stable",
+      "tag": "v1.1.8",
+      "releaseDate": "2026-12-04",
+      "notes": [
+        "Separated playbackPositionMs from PlaybackUiState and isolated position collection into tiny MiniPlayerProgressBar and NowPlayingSeekBarSection composables, cutting root and Now Playing recompositions during playback from 4Hz to 0Hz",
+        "Eliminated redundant 4Hz AudioManager/Bundle Binder IPC polling in PlaybackController, cached stream max volume, throttled window screenBrightness updates, and deferred DataStore brightness persistence until drag completion",
+        "Configured Coil ImageLoaderFactory with 20% memory cache, 48MB disk cache, and RGB_565 decoding; removed per-row Compose Crossfade wrappers inside AlbumArtwork and added target decode sizing (192px thumbnails / 512px cover art)",
+        "Annotated Track, Playlist, EqPreset, EqualizerState, PlaybackUiState, EqCapabilities, UserSettingsData, PlaybackSnapshot, and OnboardingDiscoveryState with @Immutable, added queue LazyColumn keys, and consolidated Library category counting into a single pass",
+        "Cached Canvas Path/Brush/Offset buffers in EqFrequencyCurveCanvas and StarryDarkFantasyBackdrop, reduced offscreen pager pre-composition to 1 page, and offloaded repository/ViewModel flow transforms to Dispatchers.Default"
+      ]
+    },
     {
       "versionName": "1.1.7",
       "versionCode": 17,

@@ -1,5 +1,7 @@
 package com.example.data.model
 
+import androidx.compose.runtime.Immutable
+
 val EQ_BAND_FREQUENCIES_HZ = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 
 val EQ_BAND_LABELS = listOf(
@@ -23,6 +25,7 @@ enum class ReverbPresetOption(val fxPreset: Short) {
     PLATE(6),
 }
 
+@Immutable
 data class EqPreset(
     val id: String,
     val name: String,
@@ -34,6 +37,7 @@ data class EqPreset(
     val reverbPreset: ReverbPresetOption = ReverbPresetOption.NONE,
 )
 
+@Immutable
 data class EqualizerState(
     val enabled: Boolean = false,
     val bandLevelsMb: List<Int> = List(10) { 0 },

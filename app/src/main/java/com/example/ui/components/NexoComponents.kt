@@ -1,8 +1,6 @@
 package com.example.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -48,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +110,21 @@ fun ThemedPhotoBackdrop(
     }
 }
 
+private data class BackdropStarSpec(val fx: Float, val fy: Float, val radiusDp: Float)
+
+private val BACKDROP_STARS = arrayOf(
+    BackdropStarSpec(0.12f, 0.08f, 2.2f),
+    BackdropStarSpec(0.84f, 0.11f, 3.0f),
+    BackdropStarSpec(0.28f, 0.22f, 1.8f),
+    BackdropStarSpec(0.67f, 0.18f, 2.5f),
+    BackdropStarSpec(0.91f, 0.34f, 2.0f),
+    BackdropStarSpec(0.15f, 0.48f, 2.4f),
+    BackdropStarSpec(0.76f, 0.56f, 1.9f),
+    BackdropStarSpec(0.42f, 0.68f, 2.6f),
+    BackdropStarSpec(0.88f, 0.78f, 2.2f),
+    BackdropStarSpec(0.20f, 0.86f, 2.8f),
+)
+
 @Composable
 fun StarryDarkFantasyBackdrop(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -128,29 +142,15 @@ fun StarryDarkFantasyBackdrop(modifier: Modifier = Modifier) {
             )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stars = listOf(
-                Triple(0.12f, 0.08f, 2.2f),
-                Triple(0.84f, 0.11f, 3.0f),
-                Triple(0.28f, 0.22f, 1.8f),
-                Triple(0.67f, 0.18f, 2.5f),
-                Triple(0.91f, 0.34f, 2.0f),
-                Triple(0.15f, 0.48f, 2.4f),
-                Triple(0.76f, 0.56f, 1.9f),
-                Triple(0.42f, 0.68f, 2.6f),
-                Triple(0.88f, 0.78f, 2.2f),
-                Triple(0.20f, 0.86f, 2.8f),
-            )
             val alphaMul = if (isDark) 1f else 0.35f
-            stars.forEachIndexed { idx, (fx, fy, r) ->
-                val color = if (idx % 2 == 0) {
-                    starPrimary.copy(alpha = 0.42f * alphaMul)
-                } else {
-                    starAccent.copy(alpha = 0.32f * alphaMul)
-                }
+            val primaryStarColor = starPrimary.copy(alpha = 0.42f * alphaMul)
+            val accentStarColor = starAccent.copy(alpha = 0.32f * alphaMul)
+            for (idx in BACKDROP_STARS.indices) {
+                val star = BACKDROP_STARS[idx]
                 drawCircle(
-                    color = color,
-                    radius = r.dp.toPx(),
-                    center = Offset(size.width * fx, size.height * fy),
+                    color = if (idx % 2 == 0) primaryStarColor else accentStarColor,
+                    radius = star.radiusDp.dp.toPx(),
+                    center = Offset(size.width * star.fx, size.height * star.fy),
                 )
             }
         }
@@ -353,25 +353,26 @@ fun AlbumArtwork(
     track: Track?,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
+    decodeSizePx: Int = 192,
 ) {
     val fallbackRes = resolveTrackFallbackArtworkRes(track?.artworkResName)
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val artUri = track?.artworkUri
+    val context = LocalContext.current
 
-    Crossfade(
-        targetState = "${track?.id.orEmpty()}|${track?.artworkUri.orEmpty()}",
-        animationSpec = tween(220),
-        label = "artworkCrossfade",
-        modifier = modifier.clip(shape),
-    ) { _ ->
-        val artUri = track?.artworkUri
+    Box(modifier = modifier.clip(shape)) {
         if (!artUri.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+            val request = remember(context, artUri, fallbackRes, decodeSizePx) {
+                ImageRequest.Builder(context)
                     .data(artUri)
-                    .crossfade(true)
+                    .size(decodeSizePx)
+                    .crossfade(180)
                     .error(fallbackRes)
                     .placeholder(fallbackRes)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = stringResource(R.string.cd_album_art),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

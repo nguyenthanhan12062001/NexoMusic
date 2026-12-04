@@ -106,7 +106,9 @@ fun PlaylistScreen(
     Box(modifier = modifier.fillMaxSize()) {
         ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
 
-        val activePlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
+        val activePlaylist = remember(playlists, selectedPlaylistId) {
+            playlists.firstOrNull { it.id == selectedPlaylistId }
+        }
         if (activePlaylist != null) {
             PlaylistDetailView(
                 playlist = activePlaylist,
@@ -456,8 +458,10 @@ private fun PlaylistDetailView(
     }
 
     if (showAddSongPicker) {
-        val existingIds = tracks.map { it.id }.toSet()
-        val candidates = allLibraryTracks.filter { it.id !in existingIds }
+        val existingIds = remember(tracks) { tracks.map { it.id }.toSet() }
+        val candidates = remember(allLibraryTracks, existingIds) {
+            allLibraryTracks.filter { it.id !in existingIds }
+        }
         AlertDialog(
             onDismissRequest = { showAddSongPicker = false },
             containerColor = cs.surface,

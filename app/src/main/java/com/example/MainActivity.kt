@@ -381,7 +381,7 @@ private fun NexoRootContent(
                     state = pagerState,
                     snapPositionalThreshold = 0.25f,
                 ),
-                beyondViewportPageCount = 2,
+                beyondViewportPageCount = 1,
                 modifier = Modifier.weight(1f),
             ) { page ->
                 when (page) {
@@ -473,6 +473,7 @@ private fun NexoRootContent(
         // Single Shared MiniPlayer + Continuous Morphing Now Playing Overlay
         MiniAndNowPlayingContainer(
             playbackState = playbackState,
+            playbackPositionMsFlow = viewModel.playbackPositionMs,
             savedPlayerBrightness = settings.playerBrightness,
             bottomNavHeightDp = bottomNavHeightDp,
             expandProgress = expandProgress,

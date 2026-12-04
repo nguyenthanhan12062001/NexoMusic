@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.RepeatOption
 import com.example.data.model.Track
@@ -126,6 +127,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -136,6 +138,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MiniAndNowPlayingContainer(
     playbackState: PlaybackUiState,
+    playbackPositionMsFlow: StateFlow<Long>,
     savedPlayerBrightness: Float,
     bottomNavHeightDp: Dp,
     expandProgress: Animatable<Float, *>,
@@ -248,11 +251,6 @@ fun MiniAndNowPlayingContainer(
     }
 
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
-    val displayPosMs = when {
-        isDraggingSeekbar -> seekbarDraftMs
-        activeSeekDirection != null -> seekPreviewMs
-        else -> playbackState.positionMs.coerceIn(0L, durationMs)
-    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val totalHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
@@ -326,13 +324,10 @@ fun MiniAndNowPlayingContainer(
                     }
                     .testTag("mini_player"),
             ) {
-                LinearProgressIndicator(
-                    progress = { (displayPosMs.toFloat() / durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
+                MiniPlayerProgressBar(
+                    playbackPositionMsFlow = playbackPositionMsFlow,
+                    durationMs = durationMs,
                     color = cs.primary,
-                    trackColor = Color.Transparent,
                 )
                 Row(
                     modifier = Modifier
@@ -444,6 +439,7 @@ fun MiniAndNowPlayingContainer(
                             var mode = 0 // 0=pending, 1=minimize, 2=brightness, 3=volume, 4=longpress_seek
                             var dragStartY = startPos.y
                             var startProgress = expandProgress.value.coerceIn(0f, 1f)
+                            var lastAppliedWindowBrightness = localBrightness
 
                             val longPressJob = if (isLeftZone || isRightZone) {
                                 scope.launch {
@@ -452,7 +448,7 @@ fun MiniAndNowPlayingContainer(
                                         mode = 4
                                         val dir = if (isLeftZone) -1 else 1
                                         activeSeekDirection = dir
-                                        seekPreviewMs = latestPlaybackState.positionMs
+                                        seekPreviewMs = playbackPositionMsFlow.value
                                         while (activeSeekDirection == dir) {
                                             val nextMs = (seekPreviewMs + dir * 1000L).coerceIn(0L, durationMs)
                                             seekPreviewMs = nextMs
@@ -516,11 +512,13 @@ fun MiniAndNowPlayingContainer(
                                         2 -> {
                                             val step = -delta.y / (totalHeightPx * 0.5f)
                                             localBrightness = (localBrightness + step).coerceIn(0.08f, 1f)
-                                            onSavePlayerBrightness(localBrightness)
-                                            activity?.window?.let { win ->
-                                                val lp = win.attributes
-                                                lp.screenBrightness = localBrightness
-                                                win.attributes = lp
+                                            if (abs(localBrightness - lastAppliedWindowBrightness) >= 0.015f) {
+                                                lastAppliedWindowBrightness = localBrightness
+                                                activity?.window?.let { win ->
+                                                    val lp = win.attributes
+                                                    lp.screenBrightness = localBrightness
+                                                    win.attributes = lp
+                                                }
                                             }
                                             showBrightnessHud = true
                                             scheduleHudDismiss()
@@ -541,6 +539,14 @@ fun MiniAndNowPlayingContainer(
                                 }
                             } finally {
                                 longPressJob?.cancel()
+                                if (mode == 2) {
+                                    activity?.window?.let { win ->
+                                        val lp = win.attributes
+                                        lp.screenBrightness = localBrightness
+                                        win.attributes = lp
+                                    }
+                                    onSavePlayerBrightness(localBrightness)
+                                }
                                 if (mode == 3) {
                                     isAdjustingVolume = false
                                 }
@@ -818,6 +824,7 @@ fun MiniAndNowPlayingContainer(
                                 track = track,
                                 modifier = Modifier.fillMaxSize(),
                                 cornerRadius = artworkCorner,
+                                decodeSizePx = 512,
                             )
                         }
 
@@ -924,46 +931,24 @@ fun MiniAndNowPlayingContainer(
                             }
                         }
 
-                        // SeekBar + Time labels
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Slider(
-                                value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                                onValueChange = {
-                                    isDraggingSeekbar = true
-                                    seekbarDraftMs = it.toLong()
-                                },
-                                onValueChangeFinished = {
-                                    onSeekTo(seekbarDraftMs)
-                                    isDraggingSeekbar = false
-                                },
-                                valueRange = 0f..durationMs.toFloat(),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = cs.secondary,
-                                    activeTrackColor = cs.primary,
-                                    inactiveTrackColor = TextPrimaryWhite.copy(alpha = 0.28f),
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("now_playing_seekbar"),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = formatDuration(displayPosMs),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = overlaySecondaryText,
-                                )
-                                Text(
-                                    text = formatDuration(durationMs),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = overlaySecondaryText,
-                                )
-                            }
-                        }
+                        // SeekBar + Time labels (isolated position collector avoids full-screen recomposition)
+                        NowPlayingSeekBarSection(
+                            playbackPositionMsFlow = playbackPositionMsFlow,
+                            durationMs = durationMs,
+                            isDraggingSeekbar = isDraggingSeekbar,
+                            seekbarDraftMs = seekbarDraftMs,
+                            activeSeekDirection = activeSeekDirection,
+                            seekPreviewMs = seekPreviewMs,
+                            secondaryTextColor = overlaySecondaryText,
+                            onDragChange = { draftMs ->
+                                isDraggingSeekbar = true
+                                seekbarDraftMs = draftMs
+                            },
+                            onDragFinish = {
+                                onSeekTo(seekbarDraftMs)
+                                isDraggingSeekbar = false
+                            },
+                        )
 
                         // 5 Main Playback Controls: Shuffle, Previous, Play/Pause, Next, Repeat
                         Row(
@@ -1215,7 +1200,10 @@ fun MiniAndNowPlayingContainer(
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        itemsIndexed(playbackState.queue) { idx, qTrack ->
+                        itemsIndexed(
+                            items = playbackState.queue,
+                            key = { idx, qTrack -> "${idx}_${qTrack.id}" },
+                        ) { idx, qTrack ->
                             val active = idx == playbackState.currentIndex
                             Surface(
                                 modifier = Modifier
@@ -1326,6 +1314,78 @@ private fun VerticalControlHud(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurface,
                 fontSize = 10.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    playbackPositionMsFlow: StateFlow<Long>,
+    durationMs: Long,
+    color: Color,
+) {
+    val positionMs by playbackPositionMsFlow.collectAsStateWithLifecycle()
+    LinearProgressIndicator(
+        progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp),
+        color = color,
+        trackColor = Color.Transparent,
+    )
+}
+
+@Composable
+private fun NowPlayingSeekBarSection(
+    playbackPositionMsFlow: StateFlow<Long>,
+    durationMs: Long,
+    isDraggingSeekbar: Boolean,
+    seekbarDraftMs: Long,
+    activeSeekDirection: Int?,
+    seekPreviewMs: Long,
+    secondaryTextColor: Color,
+    onDragChange: (Long) -> Unit,
+    onDragFinish: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val positionMs by playbackPositionMsFlow.collectAsStateWithLifecycle()
+    val displayPosMs = when {
+        isDraggingSeekbar -> seekbarDraftMs
+        activeSeekDirection != null -> seekPreviewMs
+        else -> positionMs.coerceIn(0L, durationMs)
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Slider(
+            value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+            onValueChange = { onDragChange(it.toLong()) },
+            onValueChangeFinished = onDragFinish,
+            valueRange = 0f..durationMs.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = cs.secondary,
+                activeTrackColor = cs.primary,
+                inactiveTrackColor = TextPrimaryWhite.copy(alpha = 0.28f),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("now_playing_seekbar"),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatDuration(displayPosMs),
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryTextColor,
+            )
+            Text(
+                text = formatDuration(durationMs),
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryTextColor,
             )
         }
     }

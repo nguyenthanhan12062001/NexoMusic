@@ -32,7 +32,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,22 +105,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val playbackState: StateFlow<PlaybackUiState> = controller.state
+    val playbackPositionMs: StateFlow<Long> = controller.playbackPositionMs
 
     val equalizerState: StateFlow<EqualizerState> = combine(
         repository.equalizerFlow,
-        controller.state,
-    ) { saved, pb ->
+        controller.state.map { it.eqCapabilities }.distinctUntilChanged(),
+    ) { saved, eqCaps ->
         saved.copy(
-            minLevelMb = pb.eqCapabilities.minMb,
-            maxLevelMb = pb.eqCapabilities.maxMb,
-            eqSupported = pb.eqCapabilities.eqSupported,
-            bassBoostSupported = pb.eqCapabilities.bassSupported,
-            virtualizerSupported = pb.eqCapabilities.virtSupported,
-            virtualizerStrengthSupported = pb.eqCapabilities.virtStrengthSupported,
-            reverbSupported = pb.eqCapabilities.reverbSupported,
-            hardwareAttached = pb.eqCapabilities.hardwareAttached,
+            minLevelMb = eqCaps.minMb,
+            maxLevelMb = eqCaps.maxMb,
+            eqSupported = eqCaps.eqSupported,
+            bassBoostSupported = eqCaps.bassSupported,
+            virtualizerSupported = eqCaps.virtSupported,
+            virtualizerStrengthSupported = eqCaps.virtStrengthSupported,
+            reverbSupported = eqCaps.reverbSupported,
+            hardwareAttached = eqCaps.hardwareAttached,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         EqualizerState(),
@@ -130,7 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val map = tracks.associateBy { it.id }
         val resolved = recentIds.mapNotNull { map[it] }
         if (resolved.isNotEmpty()) resolved else tracks
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         emptyList(),
@@ -282,7 +286,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) { ids, tracks ->
         val map = tracks.associateBy { it.id }
         ids.mapNotNull { map[it] }
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun playTrack(track: Track, contextQueue: List<Track> = allTracks.value) {
         viewModelScope.launch {

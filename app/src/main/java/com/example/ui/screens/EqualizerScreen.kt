@@ -586,6 +586,25 @@ private fun EqFrequencyCurveCanvas(
     val tertiary = cs.tertiary
     val secondary = cs.secondary
     val zeroLineColor = cs.outline.copy(alpha = 0.6f)
+    val curvePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val pointBuffer = remember { ArrayList<Offset>(10) }
+    val alpha = if (enabled) 1f else 0.4f
+    val fillBrush = remember(primary, tertiary, alpha) {
+        Brush.verticalGradient(
+            listOf(
+                primary.copy(alpha = 0.45f * alpha),
+                tertiary.copy(alpha = 0.05f * alpha),
+            )
+        )
+    }
+    val strokeBrush = remember(primary, tertiary, secondary, alpha) {
+        Brush.horizontalGradient(
+            listOf(primary.copy(alpha = alpha), tertiary.copy(alpha = alpha), secondary.copy(alpha = alpha))
+        )
+    }
+    val dotColor = secondary.copy(alpha = alpha)
+
     Canvas(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -602,52 +621,43 @@ private fun EqFrequencyCurveCanvas(
 
         if (bandLevelsMb.size < 2) return@Canvas
         val range = (maxMb - minMb).coerceAtLeast(1).toFloat()
-        val points = bandLevelsMb.mapIndexed { idx, mb ->
-            val x = size.width * (idx.toFloat() / (bandLevelsMb.size - 1))
+        pointBuffer.clear()
+        val lastIdx = bandLevelsMb.size - 1
+        for (idx in bandLevelsMb.indices) {
+            val mb = bandLevelsMb[idx]
+            val x = size.width * (idx.toFloat() / lastIdx)
             val norm = ((mb - minMb) / range).coerceIn(0f, 1f)
             val y = size.height * (1f - norm)
-            Offset(x, y)
+            pointBuffer.add(Offset(x, y))
         }
 
-        val curvePath = Path().apply {
-            moveTo(points.first().x, points.first().y)
-            for (i in 0 until points.lastIndex) {
-                val p0 = points[i]
-                val p1 = points[i + 1]
-                val cx = (p0.x + p1.x) / 2f
-                cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-            }
+        curvePath.reset()
+        curvePath.moveTo(pointBuffer.first().x, pointBuffer.first().y)
+        for (i in 0 until pointBuffer.lastIndex) {
+            val p0 = pointBuffer[i]
+            val p1 = pointBuffer[i + 1]
+            val cx = (p0.x + p1.x) / 2f
+            curvePath.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
         }
 
-        val fillPath = Path().apply {
-            addPath(curvePath)
-            lineTo(points.last().x, size.height)
-            lineTo(points.first().x, size.height)
-            close()
-        }
+        fillPath.reset()
+        fillPath.addPath(curvePath)
+        fillPath.lineTo(pointBuffer.last().x, size.height)
+        fillPath.lineTo(pointBuffer.first().x, size.height)
+        fillPath.close()
 
-        val alpha = if (enabled) 1f else 0.4f
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                listOf(
-                    primary.copy(alpha = 0.45f * alpha),
-                    tertiary.copy(alpha = 0.05f * alpha),
-                )
-            ),
-        )
+        drawPath(path = fillPath, brush = fillBrush)
         drawPath(
             path = curvePath,
-            brush = Brush.horizontalGradient(
-                listOf(primary.copy(alpha = alpha), tertiary.copy(alpha = alpha), secondary.copy(alpha = alpha))
-            ),
+            brush = strokeBrush,
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
         )
-        points.forEach { pt ->
+        val dotRadius = 4.dp.toPx()
+        for (i in pointBuffer.indices) {
             drawCircle(
-                color = secondary.copy(alpha = alpha),
-                radius = 4.dp.toPx(),
-                center = pt,
+                color = dotColor,
+                radius = dotRadius,
+                center = pointBuffer[i],
             )
         }
     }

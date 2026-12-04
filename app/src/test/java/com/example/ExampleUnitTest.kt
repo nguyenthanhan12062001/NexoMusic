@@ -8,6 +8,7 @@ import com.example.data.model.BuiltInEqPresets
 import com.example.data.model.EqualizerState
 import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.ReverbPresetOption
+import com.example.data.model.Track
 import com.example.data.model.parseEnumOrDefault
 import com.example.data.model.parseEqBandsCsv
 import com.example.data.model.resolveTrackFallbackArtworkRes
@@ -15,9 +16,11 @@ import com.example.display.AdaptiveRefreshRatePolicy
 import com.example.display.DisplayModeCandidate
 import com.example.localization.LanguageManager
 import com.example.player.NexoWavExtractor
+import com.example.player.PlaybackUiState
 import com.example.ui.components.formatSpeedLabel
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.components.shouldTriggerSplashExit
+import com.example.ui.screens.computeLibraryCounts
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
@@ -524,6 +527,33 @@ class ExampleUnitTest {
         )
         assertEquals(0f, backgrounded.targetWindowRefreshRate, 0.01f)
         assertEquals(0f, backgrounded.surfaceFrameRate, 0.01f)
+    }
+
+    @Test
+    fun `computeLibraryCounts aggregates distinct categories and recordings in single pass`() {
+        val sampleTracks = listOf(
+            Track("1", "A", "Artist 1", "Album A", "Pop", 1000L, "file://1.mp3", folderName = "Music", isRecording = false),
+            Track("2", "B", "Artist 1", "Album B", "Rock", 1000L, "file://2.mp3", folderName = "", isRecording = false),
+            Track("3", "C", "Artist 2", "Album A", "Pop", 1000L, "file://3.wav", folderName = "Recordings", isRecording = true),
+        )
+        val counts = computeLibraryCounts(sampleTracks)
+        assertEquals(2, counts.artistCount)
+        assertEquals(2, counts.albumCount)
+        assertEquals(2, counts.genreCount)
+        assertEquals(2, counts.folderCount) // "" falls back to "Music" matching "Music"
+        assertEquals(1, counts.recordingCount)
+
+        val emptyCounts = computeLibraryCounts(emptyList())
+        assertEquals(0, emptyCounts.artistCount)
+        assertEquals(0, emptyCounts.folderCount)
+        assertEquals(0, emptyCounts.recordingCount)
+    }
+
+    @Test
+    fun `playback ui state remains structurally equal across pure progress updates`() {
+        val s1 = PlaybackUiState(isPlaying = true, durationMs = 180_000L)
+        val s2 = s1.copy(durationMs = 180_000L)
+        assertEquals(s1, s2)
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.nexoDataStore: DataStore<Preferences> by preferencesDataStore(name = "nexo_prefs")
 
+@Immutable
 data class UserSettingsData(
     val shuffleEnabled: Boolean = true,
     val repeatOption: RepeatOption = RepeatOption.NONE,
@@ -35,6 +37,7 @@ data class UserSettingsData(
     val autoSkipOnError: Boolean = true,
 )
 
+@Immutable
 data class PlaybackSnapshot(
     val lastTrackId: String? = null,
     val lastPositionMs: Long = 0L,
@@ -49,6 +52,7 @@ enum class DiscoveryFeature {
     EQUALIZER,
 }
 
+@Immutable
 data class OnboardingDiscoveryState(
     val onboardingCompleted: Boolean = false,
     val discoveredLibrary: Boolean = false,
