@@ -7,6 +7,10 @@ import com.example.data.model.AudioFormats
 import com.example.data.model.BuiltInEqPresets
 import com.example.data.model.EqualizerState
 import com.example.data.model.PlaylistArtworkType
+import com.example.data.model.ReverbPresetOption
+import com.example.data.model.parseEnumOrDefault
+import com.example.data.model.parseEqBandsCsv
+import com.example.data.model.resolveTrackFallbackArtworkRes
 import com.example.localization.LanguageManager
 import com.example.player.NexoWavExtractor
 import com.example.ui.components.formatSpeedLabel
@@ -381,6 +385,36 @@ class ExampleUnitTest {
         assertEquals("1.25x", formatSpeedLabel(1.25f))
         assertEquals("1.5x", formatSpeedLabel(1.5f))
         assertEquals("2.0x", formatSpeedLabel(2.0f))
+    }
+
+    @Test
+    fun `shared track artwork and parser helpers handle valid and malformed inputs safely`() {
+        assertEquals(R.drawable.img_album_sunset_flowers, resolveTrackFallbackArtworkRes("img_album_sunset_flowers"))
+        assertEquals(R.drawable.img_album_vinyl_night, resolveTrackFallbackArtworkRes("img_album_vinyl_night"))
+        assertEquals(R.drawable.img_album_cat_twilight, resolveTrackFallbackArtworkRes("img_album_cat_twilight"))
+        assertEquals(R.drawable.img_album_cat_headphones, resolveTrackFallbackArtworkRes(null))
+        assertEquals(R.drawable.img_album_cat_headphones, resolveTrackFallbackArtworkRes("unknown_art"))
+
+        assertEquals(
+            ReverbPresetOption.LARGE_HALL,
+            parseEnumOrDefault("LARGE_HALL", ReverbPresetOption.NONE),
+        )
+        assertEquals(
+            ReverbPresetOption.NONE,
+            parseEnumOrDefault("INVALID_ENUM_VALUE", ReverbPresetOption.NONE),
+        )
+        assertEquals(
+            AppThemeMode.DARK_FANTASY,
+            parseEnumOrDefault<AppThemeMode>(null, AppThemeMode.DARK_FANTASY),
+        )
+
+        assertEquals(
+            listOf(100, -200, 0, 300, 50, -50, 150, 250, 350, 450),
+            parseEqBandsCsv("100, -200, 0, 300, 50, -50, 150, 250, 350, 450"),
+        )
+        assertEquals(List(10) { 0 }, parseEqBandsCsv("100,-200,bad,300"))
+        assertEquals(List(10) { 0 }, parseEqBandsCsv(null))
+        assertEquals(List(10) { 0 }, parseEqBandsCsv(""))
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

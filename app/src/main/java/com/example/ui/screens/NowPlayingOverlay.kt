@@ -771,7 +771,7 @@ fun MiniAndNowPlayingContainer(
                                     )
                                     IconButton(
                                         onClick = onDismissPlaybackError,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.minimumInteractiveComponentSize(),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
@@ -940,7 +940,7 @@ fun MiniAndNowPlayingContainer(
                                 colors = SliderDefaults.colors(
                                     thumbColor = cs.secondary,
                                     activeTrackColor = cs.primary,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                                    inactiveTrackColor = TextPrimaryWhite.copy(alpha = 0.28f),
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1105,7 +1105,7 @@ fun MiniAndNowPlayingContainer(
                                 colors = SliderDefaults.colors(
                                     thumbColor = cs.secondary,
                                     activeTrackColor = cs.primary,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                                    inactiveTrackColor = TextPrimaryWhite.copy(alpha = 0.28f),
                                 ),
                                 modifier = Modifier
                                     .width(148.dp)

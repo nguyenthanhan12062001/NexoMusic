@@ -69,6 +69,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.Track
+import com.example.data.model.resolveTrackFallbackArtworkRes
 import com.example.ui.theme.Lavender
 import com.example.ui.theme.LocalNexoIsDarkTheme
 import com.example.ui.theme.NeonPurple
@@ -322,12 +323,7 @@ fun AlbumArtwork(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
 ) {
-    val fallbackRes = when (track?.artworkResName) {
-        "img_album_sunset_flowers" -> R.drawable.img_album_sunset_flowers
-        "img_album_vinyl_night" -> R.drawable.img_album_vinyl_night
-        "img_album_cat_twilight" -> R.drawable.img_album_cat_twilight
-        else -> R.drawable.img_album_cat_headphones
-    }
+    val fallbackRes = resolveTrackFallbackArtworkRes(track?.artworkResName)
     val shape = RoundedCornerShape(cornerRadius)
 
     Crossfade(

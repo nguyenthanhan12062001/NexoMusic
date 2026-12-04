@@ -1,5 +1,8 @@
 package com.example.data.model
 
+import androidx.annotation.DrawableRes
+import com.example.R
+
 data class Track(
     val id: String,
     val title: String,
@@ -18,6 +21,19 @@ data class Track(
     val relativePath: String = "",
     val isRecording: Boolean = false,
 )
+
+@DrawableRes
+fun resolveTrackFallbackArtworkRes(artworkResName: String?): Int = when (artworkResName) {
+    "img_album_sunset_flowers" -> R.drawable.img_album_sunset_flowers
+    "img_album_vinyl_night" -> R.drawable.img_album_vinyl_night
+    "img_album_cat_twilight" -> R.drawable.img_album_cat_twilight
+    else -> R.drawable.img_album_cat_headphones
+}
+
+inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String?, default: T): T {
+    if (raw.isNullOrBlank()) return default
+    return enumValues<T>().firstOrNull { it.name == raw } ?: default
+}
 
 enum class RepeatOption {
     NONE,

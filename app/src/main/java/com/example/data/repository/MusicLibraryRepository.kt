@@ -326,6 +326,20 @@ class MusicLibraryRepository(private val context: Context) {
     fun isUriReadable(uriString: String): Boolean {
         val uri = Uri.parse(uriString)
         if (uri.scheme == ContentResolver.SCHEME_ANDROID_RESOURCE) return true
+        if (uri.scheme.equals(ContentResolver.SCHEME_FILE, ignoreCase = true)) {
+            val rawPath = uri.path ?: return false
+            val canonical = runCatching { java.io.File(rawPath).canonicalPath }.getOrNull() ?: return false
+            val privateRoots = listOfNotNull(
+                runCatching { context.filesDir.canonicalPath }.getOrNull(),
+                runCatching { context.cacheDir.canonicalPath }.getOrNull(),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    runCatching { context.dataDir.canonicalPath }.getOrNull()
+                } else null,
+            )
+            if (privateRoots.any { root -> canonical == root || canonical.startsWith("$root/") }) {
+                return false
+            }
+        }
         return runCatching {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
         }.getOrDefault(false)

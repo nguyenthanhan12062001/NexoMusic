@@ -530,7 +530,7 @@ private fun CategoryCard(
             .shadow(8.dp, shape, ambientColor = gradient.first().copy(alpha = 0.35f))
             .clip(shape)
             .background(Brush.verticalGradient(gradient))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .border(1.dp, TextPrimaryWhite.copy(alpha = 0.18f), shape)
             .clickable(onClick = onClick)
             .padding(10.dp),
     ) {
@@ -762,12 +762,13 @@ private fun CategoryDetailView(
     var selectedFolder by remember(category) { mutableStateOf<String?>(null) }
     var allSongsFilter by remember(category) { mutableStateOf(AllSongsTypeFilter.ALL) }
 
-    if (category == LibraryCategoryFilter.FOLDERS && selectedFolder != null) {
+    val activeFolder = selectedFolder
+    if (category == LibraryCategoryFilter.FOLDERS && activeFolder != null) {
         BackHandler { selectedFolder = null }
     }
 
     val titleText = when {
-        category == LibraryCategoryFilter.FOLDERS && selectedFolder != null -> selectedFolder!!
+        category == LibraryCategoryFilter.FOLDERS && activeFolder != null -> activeFolder
         category == LibraryCategoryFilter.ALL_SONGS -> stringResource(R.string.category_all_songs)
         category == LibraryCategoryFilter.ARTISTS -> stringResource(R.string.category_artists)
         category == LibraryCategoryFilter.ALBUMS -> stringResource(R.string.category_albums)

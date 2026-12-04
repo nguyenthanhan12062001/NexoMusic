@@ -14,6 +14,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -231,7 +232,7 @@ abstract class NexoDatabase : RoomDatabase() {
                     object : Callback() {
                         override fun onCreate(sqliteDb: SupportSQLiteDatabase) {
                             super.onCreate(sqliteDb)
-                            CoroutineScope(Dispatchers.IO).launch {
+                            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                                 seedDefaultPlaylists(db)
                             }
                         }

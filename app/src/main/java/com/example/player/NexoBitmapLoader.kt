@@ -119,21 +119,11 @@ class NexoBitmapLoader(
                 return decodeDrawableResource(resId)
             }
         }
-        return runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        return decodeDownsampled(MAX_ARTWORK_DIM_PX) { opts ->
             appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_ARTWORK_DIM_PX)
-            }
-            val decoded = appContext.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             }
-            decoded?.let { scaleToMaxDimension(it, MAX_ARTWORK_DIM_PX) }
-        }.getOrNull()
+        }
     }
 
     private fun loadAudioThumbnailOrEmbedded(audioUri: Uri): Bitmap? {
@@ -167,29 +157,30 @@ class NexoBitmapLoader(
     }
 
     private fun decodeDrawableResource(@DrawableRes resId: Int): Bitmap? {
-        return runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeResource(appContext.resources, resId, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_ARTWORK_DIM_PX)
-            }
+        return decodeDownsampled(MAX_ARTWORK_DIM_PX) { opts ->
             BitmapFactory.decodeResource(appContext.resources, resId, opts)
-                ?.let { scaleToMaxDimension(it, MAX_ARTWORK_DIM_PX) }
-        }.getOrNull()
+        }
     }
 
     private fun decodeBytesScaled(data: ByteArray, maxDim: Int): Bitmap? {
         if (data.isEmpty()) return null
+        return decodeDownsampled(maxDim) { opts ->
+            BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+        }
+    }
+
+    private inline fun decodeDownsampled(
+        maxDim: Int,
+        crossinline decode: (BitmapFactory.Options) -> Bitmap?,
+    ): Bitmap? {
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+            decode(bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
             }
-            BitmapFactory.decodeByteArray(data, 0, data.size, opts)
-                ?.let { scaleToMaxDimension(it, maxDim) }
+            decode(opts)?.let { scaleToMaxDimension(it, maxDim) }
         }.getOrNull()
     }
 

@@ -4,22 +4,46 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.4",
-    "versionCode": 11,
-    "tag": "v1.1.4",
-    "releaseDate": "2026-12-03",
+    "versionName": "1.1.6",
+    "versionCode": 15,
+    "tag": "v1.1.6",
+    "releaseDate": "2026-12-04",
     "status": "draft",
-    "releaseNotes": "Eliminated slow swipe-down flicker in Now Playing via a stationary gesture wrapper, GPU-only graphicsLayer transitions, and derivedStateOf gating with zero per-frame recomposition or relayout."
+    "releaseNotes": "Hardened security (disabled adb backup, caller-restricted MediaSession custom commands, private file URI guard), moved playback and metadata file I/O off the main thread, eliminated redundant queue rebuilds, and fixed Kotlin safety and Compose accessibility findings."
   },
   "beta": {
-    "versionName": "1.2.0-beta.5",
-    "versionCode": 12,
-    "tag": "v1.2.0-beta.5",
-    "releaseDate": "2026-12-03",
+    "versionName": "1.2.0-beta.7",
+    "versionCode": 16,
+    "tag": "v1.2.0-beta.7",
+    "releaseDate": "2026-12-04",
     "status": "draft",
-    "releaseNotes": "Beta baseline synced with v1.1.4 GPU-only stationary-gesture Now Playing swipe transition."
+    "releaseNotes": "Beta baseline synced with v1.1.6 security, performance, Kotlin safety, and Compose accessibility hardening."
   },
   "history": [
+    {
+      "versionName": "1.1.6",
+      "versionCode": 15,
+      "channel": "stable",
+      "tag": "v1.1.6",
+      "releaseDate": "2026-12-04",
+      "notes": [
+        "Disabled Android backup extraction (allowBackup=false), restricted custom MediaSession commands to Nexo Music's own package, and blocked file:// URIs targeting private app storage",
+        "Moved queue readability checks, track metadata/cover file I/O, and external URI validation off the main thread to Dispatchers.IO and avoided redundant MediaController queue rebuilds on state-only updates",
+        "Removed unsafe !! null assertion in folder browsing, added SupervisorJob to Room seed initialization, memoized playlist filtering outside LazyColumn rows, and enforced >=48dp touch targets, accessibility descriptions, and theme tokens"
+      ]
+    },
+    {
+      "versionName": "1.1.5",
+      "versionCode": 13,
+      "channel": "stable",
+      "tag": "v1.1.5",
+      "releaseDate": "2026-12-04",
+      "notes": [
+        "Consolidated duplicated track fallback artwork, enum parsing, and EQ CSV parsing into shared model helpers with unit test coverage",
+        "Extracted shared bitmap downsampling in NexoBitmapLoader, shared AdpcmBlockDecoder in NexoWavExtractor, and reusable command/previous helpers in PlaybackController and NexoPlaybackService",
+        "Removed unused search state in MainViewModel, simplified TrackEditorDialog cover preview via AlbumArtwork, and deduplicated unit/Robolectric test cases"
+      ]
+    },
     {
       "versionName": "1.1.4",
       "versionCode": 11,

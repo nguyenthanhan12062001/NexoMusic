@@ -340,7 +340,10 @@ fun EqualizerScreen(
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { showSaveDialog = true }) {
+                            TextButton(
+                                onClick = { showSaveDialog = true },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
                                 Icon(Icons.Rounded.Add, null, tint = cs.secondary, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.eq_save_preset), color = cs.secondary)
@@ -801,8 +804,15 @@ private fun CustomPresetRow(
                 modifier = Modifier.weight(1f),
             )
             Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Rounded.MoreVert, null, tint = cs.onSurfaceVariant)
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.action_more_options),
+                        tint = cs.onSurfaceVariant,
+                    )
                 }
                 DropdownMenu(
                     expanded = menuOpen,

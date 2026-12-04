@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -43,14 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.Track
 
@@ -62,7 +55,6 @@ fun TrackEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
 
     var title by remember(track.id) { mutableStateOf(track.title) }
     var artist by remember(track.id) { mutableStateOf(track.artist) }
@@ -88,11 +80,12 @@ fun TrackEditorDialog(
         unfocusedLabelColor = cs.onSurfaceVariant,
     )
 
-    val fallbackRes = when (track.artworkResName) {
-        "img_album_sunset_flowers" -> R.drawable.img_album_sunset_flowers
-        "img_album_vinyl_night" -> R.drawable.img_album_vinyl_night
-        "img_album_cat_twilight" -> R.drawable.img_album_cat_twilight
-        else -> R.drawable.img_album_cat_headphones
+    val previewTrack = remember(track, pickedCoverUri, resetCover) {
+        when {
+            pickedCoverUri != null -> track.copy(artworkUri = pickedCoverUri.toString())
+            resetCover -> track.copy(artworkUri = null)
+            else -> track
+        }
     }
 
     AlertDialog(
@@ -117,35 +110,11 @@ fun TrackEditorDialog(
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.dp, cs.secondary.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
                     ) {
-                        when {
-                            pickedCoverUri != null -> {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(pickedCoverUri)
-                                        .crossfade(true)
-                                        .error(fallbackRes)
-                                        .build(),
-                                    contentDescription = stringResource(R.string.cd_album_art),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            resetCover -> {
-                                Image(
-                                    painter = painterResource(id = fallbackRes),
-                                    contentDescription = stringResource(R.string.cd_album_art),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            else -> {
-                                AlbumArtwork(
-                                    track = track,
-                                    modifier = Modifier.fillMaxSize(),
-                                    cornerRadius = 14.dp,
-                                )
-                            }
-                        }
+                        AlbumArtwork(
+                            track = previewTrack,
+                            modifier = Modifier.fillMaxSize(),
+                            cornerRadius = 14.dp,
+                        )
                     }
 
                     Column(

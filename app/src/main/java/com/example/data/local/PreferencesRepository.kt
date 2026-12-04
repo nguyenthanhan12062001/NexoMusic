@@ -15,6 +15,8 @@ import com.example.data.model.AudioQualityOption
 import com.example.data.model.EqualizerState
 import com.example.data.model.RepeatOption
 import com.example.data.model.ReverbPresetOption
+import com.example.data.model.parseEnumOrDefault
+import com.example.data.model.parseEqBandsCsv
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -95,15 +97,9 @@ class PreferencesRepository(private val context: Context) {
     val settingsFlow: Flow<UserSettingsData> = context.nexoDataStore.data.map { prefs ->
         UserSettingsData(
             shuffleEnabled = prefs[Keys.SHUFFLE] ?: true,
-            repeatOption = runCatching {
-                RepeatOption.valueOf(prefs[Keys.REPEAT] ?: RepeatOption.NONE.name)
-            }.getOrDefault(RepeatOption.NONE),
-            audioQuality = runCatching {
-                AudioQualityOption.valueOf(prefs[Keys.QUALITY] ?: AudioQualityOption.HIGH_PRIORITY.name)
-            }.getOrDefault(AudioQualityOption.HIGH_PRIORITY),
-            themeMode = runCatching {
-                AppThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM_AUTO.name)
-            }.getOrDefault(AppThemeMode.SYSTEM_AUTO),
+            repeatOption = parseEnumOrDefault(prefs[Keys.REPEAT], RepeatOption.NONE),
+            audioQuality = parseEnumOrDefault(prefs[Keys.QUALITY], AudioQualityOption.HIGH_PRIORITY),
+            themeMode = parseEnumOrDefault(prefs[Keys.THEME_MODE], AppThemeMode.SYSTEM_AUTO),
             uiBrightness = (prefs[Keys.UI_BRIGHTNESS] ?: 1.0f).coerceIn(0.35f, 1.0f),
             playerBrightness = prefs[Keys.PLAYER_BRIGHTNESS] ?: -1f,
             languageTag = prefs[Keys.LANGUAGE_TAG] ?: "",
@@ -113,14 +109,8 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val equalizerFlow: Flow<EqualizerState> = context.nexoDataStore.data.map { prefs ->
-        val bands = prefs[Keys.EQ_BANDS_CSV]
-            ?.split(",")
-            ?.mapNotNull { it.trim().toIntOrNull() }
-            ?.takeIf { it.size == 10 }
-            ?: List(10) { 0 }
-        val reverb = runCatching {
-            ReverbPresetOption.valueOf(prefs[Keys.REVERB_PRESET] ?: ReverbPresetOption.NONE.name)
-        }.getOrDefault(ReverbPresetOption.NONE)
+        val bands = parseEqBandsCsv(prefs[Keys.EQ_BANDS_CSV])
+        val reverb = parseEnumOrDefault(prefs[Keys.REVERB_PRESET], ReverbPresetOption.NONE)
 
         EqualizerState(
             enabled = prefs[Keys.EQ_ENABLED] ?: false,

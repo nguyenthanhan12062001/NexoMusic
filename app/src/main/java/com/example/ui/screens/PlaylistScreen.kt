@@ -406,7 +406,12 @@ private fun PlaylistDetailView(
                     color = cs.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = { showAddSongPicker = true }) {
+            TextButton(
+                onClick = { showAddSongPicker = true },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("playlist_add_songs"),
+            ) {
                 Icon(Icons.Rounded.Add, null, tint = cs.secondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.playlist_add_songs), color = cs.secondary)
@@ -438,6 +443,9 @@ private fun PlaylistDetailView(
                 )
             }
         } else {
+            val otherPlaylists = remember(allPlaylists, playlist.id) {
+                allPlaylists.filter { it.id != playlist.id }
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -453,7 +461,7 @@ private fun PlaylistDetailView(
                         track = track,
                         isCurrent = track.id == currentTrackId,
                         isPlaying = isPlaying && track.id == currentTrackId,
-                        playlists = allPlaylists.filter { it.id != playlist.id },
+                        playlists = otherPlaylists,
                         onClick = { onPlayTrack(track, tracks) },
                         onAddToPlaylist = { target -> onAddTrackToPlaylist(target, track) },
                         onEditTrack = { onEditTrack(track) },

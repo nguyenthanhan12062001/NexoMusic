@@ -24,6 +24,7 @@ import com.example.data.model.AudioFormats
 import com.example.data.model.EqualizerState
 import com.example.data.model.RepeatOption
 import com.example.data.model.Track
+import com.example.data.model.resolveTrackFallbackArtworkRes
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CompletableDeferred
@@ -176,33 +177,33 @@ class PlaybackController(context: Context) {
                     consecutiveErrorCount = 0
                     _state.update { it.copy(lastPlaybackError = null) }
                 }
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = false)
                 if (isPlaying) startProgressLoop() else progressJob?.cancel()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = true)
                 fetchEqCapabilities()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = false)
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = false)
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = false)
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = false)
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-                syncFromController(controller)
+                syncFromController(controller, rebuildQueue = true)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -238,16 +239,13 @@ class PlaybackController(context: Context) {
         progressJob = scope.launch {
             while (isActive) {
                 mediaController?.let { ctrl ->
-                    val extras = ctrl.sessionExtras
-                    val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
-                    val sleepEndTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
-                    val sleepFade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
+                    val (sleepRem, sleepEndTrack, sleepFade) = parseSleepExtras(ctrl.sessionExtras)
                     _state.update {
                         it.copy(
                             positionMs = ctrl.currentPosition.coerceAtLeast(0L),
                             durationMs = ctrl.duration.takeIf { d -> d > 0 } ?: (it.currentTrack?.durationMs ?: 0L),
                             systemVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
-                            sleepTimerRemainingMs = if (sleepRem > 0L) sleepRem else null,
+                            sleepTimerRemainingMs = sleepRem,
                             sleepTimerEndOfTrack = sleepEndTrack,
                             sleepTimerFadeOut = sleepFade,
                         )
@@ -258,11 +256,16 @@ class PlaybackController(context: Context) {
         }
     }
 
-    private fun syncFromController(controller: MediaController) {
+    private fun syncFromController(controller: MediaController, rebuildQueue: Boolean = true) {
         val count = controller.mediaItemCount
-        val queue = (0 until count).mapNotNull { idx ->
-            val item = controller.getMediaItemAt(idx)
-            catalogById[item.mediaId] ?: itemToTrack(item)
+        val existingQueue = _state.value.queue
+        val queue = if (!rebuildQueue && existingQueue.size == count) {
+            existingQueue
+        } else {
+            (0 until count).mapNotNull { idx ->
+                val item = controller.getMediaItemAt(idx)
+                catalogById[item.mediaId] ?: itemToTrack(item)
+            }
         }
         val activeIdx = controller.currentMediaItemIndex.takeIf { it in queue.indices } ?: -1
         val current = queue.getOrNull(activeIdx)
@@ -271,10 +274,7 @@ class PlaybackController(context: Context) {
             Player.REPEAT_MODE_ALL -> RepeatOption.ALL
             else -> RepeatOption.NONE
         }
-        val extras = controller.sessionExtras
-        val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
-        val sleepEndTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
-        val sleepFade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
+        val (sleepRem, sleepEndTrack, sleepFade) = parseSleepExtras(controller.sessionExtras)
 
         _state.update {
             it.copy(
@@ -287,7 +287,7 @@ class PlaybackController(context: Context) {
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatOption = repeatOpt,
                 playbackSpeed = controller.playbackParameters.speed.coerceIn(0.5f, 2.0f),
-                sleepTimerRemainingMs = if (sleepRem > 0L) sleepRem else null,
+                sleepTimerRemainingMs = sleepRem,
                 sleepTimerEndOfTrack = sleepEndTrack,
                 sleepTimerFadeOut = sleepFade,
                 systemVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
@@ -315,12 +315,7 @@ class PlaybackController(context: Context) {
     }
 
     private fun trackToMediaItem(track: Track): MediaItem {
-        val fallbackResId = when (track.artworkResName) {
-            "img_album_sunset_flowers" -> com.example.R.drawable.img_album_sunset_flowers
-            "img_album_vinyl_night" -> com.example.R.drawable.img_album_vinyl_night
-            "img_album_cat_twilight" -> com.example.R.drawable.img_album_cat_twilight
-            else -> com.example.R.drawable.img_album_cat_headphones
-        }
+        val fallbackResId = resolveTrackFallbackArtworkRes(track.artworkResName)
         val fallbackUri = Uri.parse("android.resource://${appContext.packageName}/$fallbackResId")
         val artwork = track.artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) } ?: fallbackUri
         val metaExtras = Bundle().apply {
@@ -435,46 +430,31 @@ class PlaybackController(context: Context) {
     }
 
     fun setSleepTimer(minutes: Int, endOfTrack: Boolean, fadeOut: Boolean) {
-        val ctrl = mediaController ?: return
         val durationMs = if (endOfTrack) 0L else (minutes.coerceAtLeast(1) * 60_000L)
         val args = Bundle().apply {
             putLong(NexoPlaybackService.KEY_SLEEP_DURATION_MS, durationMs)
             putBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, endOfTrack)
             putBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, fadeOut)
         }
-        val future = ctrl.sendCustomCommand(
-            SessionCommand(NexoPlaybackService.CMD_SET_SLEEP_TIMER, Bundle.EMPTY),
-            args,
-        )
-        future.addListener({
-            runCatching {
-                val res = future.get()
-                applySleepExtras(res.extras)
-            }
-        }, MoreExecutors.directExecutor())
+        sendSessionCommand(NexoPlaybackService.CMD_SET_SLEEP_TIMER, args, ::applySleepExtras)
     }
 
     fun cancelSleepTimer() {
-        val ctrl = mediaController ?: return
-        val future = ctrl.sendCustomCommand(
-            SessionCommand(NexoPlaybackService.CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY),
-            Bundle.EMPTY,
-        )
-        future.addListener({
-            runCatching {
-                val res = future.get()
-                applySleepExtras(res.extras)
-            }
-        }, MoreExecutors.directExecutor())
+        sendSessionCommand(NexoPlaybackService.CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY, ::applySleepExtras)
     }
 
-    private fun applySleepExtras(extras: Bundle) {
+    private fun parseSleepExtras(extras: Bundle): Triple<Long?, Boolean, Boolean> {
         val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
         val endTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
         val fade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
+        return Triple(if (sleepRem > 0L) sleepRem else null, endTrack, fade)
+    }
+
+    private fun applySleepExtras(extras: Bundle) {
+        val (sleepRem, endTrack, fade) = parseSleepExtras(extras)
         _state.update {
             it.copy(
-                sleepTimerRemainingMs = if (sleepRem > 0L) sleepRem else null,
+                sleepTimerRemainingMs = sleepRem,
                 sleepTimerEndOfTrack = endTrack,
                 sleepTimerFadeOut = fade,
             )
@@ -488,23 +468,23 @@ class PlaybackController(context: Context) {
         if (currentActual != target) {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
         }
-        _state.update {
-            if (it.systemVolume == target && it.maxSystemVolume == maxVol) it
-            else it.copy(systemVolume = target, maxSystemVolume = maxVol)
-        }
+        updateVolumeState(target, maxVol)
     }
 
     fun refreshSystemVolume() {
         val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        updateVolumeState(cur, max)
+    }
+
+    private fun updateVolumeState(volume: Int, maxVolume: Int) {
         _state.update {
-            if (it.systemVolume == cur && it.maxSystemVolume == max) it
-            else it.copy(systemVolume = cur, maxSystemVolume = max)
+            if (it.systemVolume == volume && it.maxSystemVolume == maxVolume) it
+            else it.copy(systemVolume = volume, maxSystemVolume = maxVolume)
         }
     }
 
     fun syncEqualizer(eqState: EqualizerState) {
-        val ctrl = mediaController ?: return
         val bundle = Bundle().apply {
             putBoolean(NexoPlaybackService.KEY_EQ_ENABLED, eqState.enabled)
             putIntArray(NexoPlaybackService.KEY_EQ_BANDS, eqState.bandLevelsMb.toIntArray())
@@ -517,29 +497,22 @@ class PlaybackController(context: Context) {
             putString(NexoPlaybackService.KEY_REVERB_PRESET, eqState.reverbPreset.name)
             putFloat(NexoPlaybackService.KEY_BALANCE, eqState.balance)
         }
-        val future = ctrl.sendCustomCommand(
-            SessionCommand(NexoPlaybackService.CMD_SYNC_EQUALIZER, Bundle.EMPTY),
-            bundle,
-        )
-        future.addListener({
-            runCatching {
-                val res = future.get()
-                updateCapabilitiesFromBundle(res.extras)
-            }
-        }, MoreExecutors.directExecutor())
+        sendSessionCommand(NexoPlaybackService.CMD_SYNC_EQUALIZER, bundle, ::updateCapabilitiesFromBundle)
     }
 
     fun fetchEqCapabilities() {
+        sendSessionCommand(NexoPlaybackService.CMD_GET_EQ_CAPABILITIES, Bundle.EMPTY, ::updateCapabilitiesFromBundle)
+    }
+
+    private fun sendSessionCommand(
+        action: String,
+        args: Bundle = Bundle.EMPTY,
+        onExtras: (Bundle) -> Unit,
+    ) {
         val ctrl = mediaController ?: return
-        val future = ctrl.sendCustomCommand(
-            SessionCommand(NexoPlaybackService.CMD_GET_EQ_CAPABILITIES, Bundle.EMPTY),
-            Bundle.EMPTY,
-        )
+        val future = ctrl.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
         future.addListener({
-            runCatching {
-                val res = future.get()
-                updateCapabilitiesFromBundle(res.extras)
-            }
+            runCatching { onExtras(future.get().extras) }
         }, MoreExecutors.directExecutor())
     }
 

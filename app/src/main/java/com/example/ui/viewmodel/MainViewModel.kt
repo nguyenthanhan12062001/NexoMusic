@@ -59,9 +59,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedPlaylistId = MutableStateFlow<Long?>(null)
     val selectedPlaylistId: StateFlow<Long?> = _selectedPlaylistId.asStateFlow()
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
@@ -241,11 +238,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settings: UserSettingsData,
         eqState: EqualizerState,
     ) {
-        val snap = withContext(Dispatchers.IO) { repository.getPlaybackSnapshot() }
-        val byId = tracks.associateBy { it.id }
-        val restoredQueue = snap.queueIds.mapNotNull { byId[it] }
-            .filter { repository.isTrackPlayable(it) }
-            .ifEmpty { tracks }
+        val (snap, restoredQueue) = withContext(Dispatchers.IO) {
+            val loadedSnap = repository.getPlaybackSnapshot()
+            val byId = tracks.associateBy { it.id }
+            val filtered = loadedSnap.queueIds.mapNotNull { byId[it] }
+                .filter { repository.isTrackPlayable(it) }
+                .ifEmpty { tracks }
+            loadedSnap to filtered
+        }
         val startId = snap.lastTrackId?.takeIf { id -> restoredQueue.any { it.id == id } }
             ?: restoredQueue.firstOrNull()?.id
         controller.restoreSessionPaused(
@@ -285,18 +285,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playTrack(track: Track, contextQueue: List<Track> = allTracks.value) {
-        val validQueue = contextQueue.filter { repository.isTrackPlayable(it) }
-        if (!repository.isTrackPlayable(track)) {
-            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_track_unreadable))
-            val fallback = validQueue.firstOrNull()
-            if (fallback != null) {
-                controller.playQueue(validQueue, 0)
+        viewModelScope.launch {
+            val playable = repository.isTrackPlayable(track)
+            if (!playable) {
+                _uiMessages.tryEmit(nexoApp.getString(R.string.msg_track_unreadable))
+                val fallbackQueue = withContext(Dispatchers.IO) {
+                    contextQueue.filter { it.id != track.id && repository.isTrackPlayable(it) }
+                }
+                if (fallbackQueue.isNotEmpty()) {
+                    controller.playQueue(fallbackQueue, 0)
+                }
+                return@launch
             }
-            return
+            val queueToUse = if (contextQueue.any { it.id == track.id }) {
+                contextQueue
+            } else {
+                listOf(track) + contextQueue
+            }
+            val idx = queueToUse.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+            controller.playQueue(queueToUse, idx)
         }
-        val queueToUse = if (validQueue.any { it.id == track.id }) validQueue else listOf(track) + validQueue
-        val idx = queueToUse.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        controller.playQueue(queueToUse, idx)
     }
 
     fun playFromQueueIndex(index: Int) = controller.playFromQueueIndex(index)
@@ -323,11 +331,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun playExternalUriNow(uri: Uri) {
         viewModelScope.launch {
-            val track = withContext(Dispatchers.IO) {
-                repository.openExternalAudioUri(uri)
-            }
+            val track = repository.openExternalAudioUri(uri)
             if (track != null) {
-                val baseQueue = allTracks.value.filter { it.id != track.id && repository.isTrackPlayable(it) }
+                val baseQueue = allTracks.value.filter { it.id != track.id }
                 controller.playQueue(listOf(track) + baseQueue, 0)
                 _openNowPlayingRequests.tryEmit(Unit)
             } else {
@@ -450,10 +456,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openPlaylist(playlistId: Long?) {
         _selectedPlaylistId.value = playlistId
-    }
-
-    fun setSearchQuery(q: String) {
-        _searchQuery.value = q
     }
 
     fun createPlaylist(name: String, artworkType: PlaylistArtworkType) {

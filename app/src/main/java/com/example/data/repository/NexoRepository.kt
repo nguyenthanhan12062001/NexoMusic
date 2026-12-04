@@ -25,10 +25,15 @@ import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.RepeatOption
 import com.example.data.model.ReverbPresetOption
 import com.example.data.model.Track
+import com.example.data.model.parseEnumOrDefault
+import com.example.data.model.parseEqBandsCsv
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 class NexoRepository(context: Context) {
 
@@ -96,8 +101,7 @@ class NexoRepository(context: Context) {
             Playlist(
                 id = r.id,
                 name = r.name,
-                artworkType = runCatching { PlaylistArtworkType.valueOf(r.artworkType) }
-                    .getOrDefault(PlaylistArtworkType.MOON_PURPLE),
+                artworkType = parseEnumOrDefault(r.artworkType, PlaylistArtworkType.MOON_PURPLE),
                 trackCount = r.trackCount,
                 isBuiltIn = r.isBuiltIn,
             )
@@ -108,18 +112,15 @@ class NexoRepository(context: Context) {
 
     val customEqPresetsFlow: Flow<List<EqPreset>> = db.customEqPresetDao().observeCustomPresets().map { list ->
         list.map { e ->
-            val bands = e.bandsCsv.split(",").mapNotNull { it.trim().toIntOrNull() }
-                .takeIf { it.size == 10 } ?: List(10) { 0 }
             EqPreset(
                 id = "custom_${e.id}",
                 name = e.name,
-                bandLevelsMb = bands,
+                bandLevelsMb = parseEqBandsCsv(e.bandsCsv),
                 isCustom = true,
                 customDbId = e.id,
                 bassBoostStrength = e.bassBoostStrength,
                 virtualizerStrength = e.virtualizerStrength,
-                reverbPreset = runCatching { ReverbPresetOption.valueOf(e.reverbPresetName) }
-                    .getOrDefault(ReverbPresetOption.NONE),
+                reverbPreset = parseEnumOrDefault(e.reverbPresetName, ReverbPresetOption.NONE),
             )
         }
     }
@@ -131,7 +132,7 @@ class NexoRepository(context: Context) {
         deviceTracksFlow.value = libraryRepo.scanDeviceAudio()
     }
 
-    suspend fun importAudioUris(uris: List<Uri>): Int {
+    suspend fun importAudioUris(uris: List<Uri>): Int = withContext(Dispatchers.IO) {
         var added = 0
         for (uri in uris) {
             runCatching {
@@ -146,10 +147,10 @@ class NexoRepository(context: Context) {
                 added++
             }
         }
-        return added
+        added
     }
 
-    suspend fun openExternalAudioUri(uri: Uri): Track? {
+    suspend fun openExternalAudioUri(uri: Uri): Track? = withContext(Dispatchers.IO) {
         val persisted = runCatching {
             appContext.contentResolver.takePersistableUriPermission(
                 uri,
@@ -165,12 +166,12 @@ class NexoRepository(context: Context) {
             }
         }
 
-        val track = libraryRepo.buildExternalTrack(uri) ?: return null
+        val track = libraryRepo.buildExternalTrack(uri) ?: return@withContext null
         val current = externalSessionTracksFlow.value
         if (current.none { it.id == track.id }) {
             externalSessionTracksFlow.value = listOf(track) + current
         }
-        return track
+        track
     }
 
     suspend fun saveCustomTrackMetadata(
@@ -181,7 +182,7 @@ class NexoRepository(context: Context) {
         pickedCoverUri: Uri?,
         keepExistingArtworkUri: String?,
         resetCover: Boolean,
-    ) {
+    ) = withContext(Dispatchers.IO) {
         val resolvedArtwork = when {
             resetCover -> {
                 deleteLocalCoverFile(trackId)
@@ -205,17 +206,16 @@ class NexoRepository(context: Context) {
         )
     }
 
-    suspend fun resetTrackMetadata(trackId: String) {
+    suspend fun resetTrackMetadata(trackId: String) = withContext(Dispatchers.IO) {
         deleteLocalCoverFile(trackId)
         db.trackMetadataOverrideDao().deleteOverride(trackId)
     }
 
     private suspend fun saveCoverImageToInternalStorage(trackId: String, sourceUri: Uri): String? =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             runCatching {
-                val dir = java.io.File(appContext.filesDir, "custom_covers").apply { mkdirs() }
-                val safeName = trackId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                val destFile = java.io.File(dir, "${safeName}_${System.currentTimeMillis()}.jpg")
+                val dir = customCoversDir().apply { mkdirs() }
+                val destFile = File(dir, "${safeTrackFilePrefix(trackId)}_${System.currentTimeMillis()}.jpg")
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 appContext.contentResolver.openInputStream(sourceUri)?.use { s ->
                     BitmapFactory.decodeStream(s, null, bounds)
@@ -239,13 +239,19 @@ class NexoRepository(context: Context) {
 
     private fun deleteLocalCoverFile(trackId: String) {
         runCatching {
-            val safeName = trackId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val dir = java.io.File(appContext.filesDir, "custom_covers")
-            dir.listFiles()?.filter { it.name.startsWith(safeName) }?.forEach { it.delete() }
+            val prefix = safeTrackFilePrefix(trackId)
+            customCoversDir().listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
         }
     }
 
-    fun isTrackPlayable(track: Track): Boolean = libraryRepo.isUriReadable(track.uriString)
+    private fun customCoversDir(): File = File(appContext.filesDir, "custom_covers")
+
+    private fun safeTrackFilePrefix(trackId: String): String =
+        trackId.replace(SAFE_FILENAME_REGEX, "_")
+
+    suspend fun isTrackPlayable(track: Track): Boolean = withContext(Dispatchers.IO) {
+        libraryRepo.isUriReadable(track.uriString)
+    }
 
     suspend fun recordRecentlyPlayed(trackId: String) {
         db.recentlyPlayedDao().recordPlayed(RecentlyPlayedEntity(trackId, System.currentTimeMillis()))
@@ -321,4 +327,8 @@ class NexoRepository(context: Context) {
     suspend fun completeOnboarding() = prefs.completeOnboarding()
     suspend fun markFeatureDiscovered(feature: DiscoveryFeature) = prefs.markFeatureDiscovered(feature)
     suspend fun skipAllOnboardingAndDiscovery() = prefs.skipAllOnboardingAndDiscovery()
+
+    companion object {
+        private val SAFE_FILENAME_REGEX = Regex("[^a-zA-Z0-9._-]")
+    }
 }

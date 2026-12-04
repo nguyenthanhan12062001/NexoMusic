@@ -75,3 +75,10 @@ object BuiltInEqPresets {
 
     fun findById(id: String): EqPreset? = all.firstOrNull { it.id == id }
 }
+
+fun parseEqBandsCsv(csv: String?): List<Int> {
+    return csv?.split(",")
+        ?.mapNotNull { it.trim().toIntOrNull() }
+        ?.takeIf { it.size == 10 }
+        ?: List(10) { 0 }
+}

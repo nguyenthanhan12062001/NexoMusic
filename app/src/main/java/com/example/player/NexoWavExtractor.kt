@@ -529,50 +529,41 @@ class NexoWavExtractor : Extractor {
         }
     }
 
-    private class MsAdpcmDecoder(
+    private abstract class AdpcmBlockDecoder(
         private val track: TrackOutput,
         private val info: WavHeaderInfo,
+        headerBytesPerChannel: Int,
+        defaultSamplesPerBlock: (blockAlign: Int, channels: Int) -> Int,
     ) : WavSampleDecoder {
-        private val channels = info.channels.coerceIn(1, 2)
-        private val blockAlign = info.blockAlign.coerceAtLeast(7 * channels + 1)
-        private val samplesPerBlock: Int
-        private val coeffPairs: Array<IntArray>
+        protected val channels = info.channels.coerceIn(1, 2)
+        private val minHeaderBytes = headerBytesPerChannel * channels
+        protected val blockAlign = info.blockAlign.coerceAtLeast(minHeaderBytes + if (headerBytesPerChannel > 4) 1 else 0)
+        protected val samplesPerBlock: Int
         private val blockBuf = ByteArray(blockAlign)
         private var startTimeUs = 0L
         private var emittedFrames = 0L
         private var pendingBytes = 0
 
-        init {
-            val extra = ParsableByteArray(info.extraData)
-            if (info.extraData.size >= 2) {
-                extra.skipBytes(2) // cbSize
-            }
-            val parsedSamples = if (info.extraData.size >= 4) extra.readLittleEndianUnsignedShort() else 0
-            val fallbackSamples = ((blockAlign - 7 * channels) * 2) / channels + 2
-            samplesPerBlock = if (parsedSamples >= 2) parsedSamples else fallbackSamples.coerceAtLeast(2)
-
-            val parsedCoeffCount = if (info.extraData.size >= 6) extra.readLittleEndianUnsignedShort() else 0
-            val pairs = mutableListOf<IntArray>()
-            if (parsedCoeffCount in 1..32 && info.extraData.size >= 6 + parsedCoeffCount * 4) {
-                for (i in 0 until parsedCoeffCount) {
-                    val c1 = extra.readLittleEndianShort().toInt()
-                    val c2 = extra.readLittleEndianShort().toInt()
-                    pairs.add(intArrayOf(c1, c2))
-                }
-            } else {
-                DEFAULT_MS_ADPCM_COEFFS.forEach { pairs.add(it) }
-            }
-            coeffPairs = pairs.toTypedArray()
+        protected val extraParser = ParsableByteArray(info.extraData).also { extra ->
+            if (info.extraData.size >= 2) extra.skipBytes(2) // cbSize
         }
 
-        override val outputFormat: Format = Format.Builder()
-            .setSampleMimeType(MimeTypes.AUDIO_RAW)
-            .setChannelCount(channels)
-            .setSampleRate(info.sampleRate)
-            .setPcmEncoding(C.ENCODING_PCM_16BIT)
-            .setAverageBitrate(info.sampleRate * channels * 16)
-            .setMaxInputSize(samplesPerBlock * channels * 2)
-            .build()
+        init {
+            val parsedSamples = if (info.extraData.size >= 4) extraParser.readLittleEndianUnsignedShort() else 0
+            val fallback = defaultSamplesPerBlock(blockAlign, channels)
+            samplesPerBlock = if (parsedSamples >= 2) parsedSamples else fallback.coerceAtLeast(1)
+        }
+
+        override val outputFormat: Format by lazy {
+            Format.Builder()
+                .setSampleMimeType(MimeTypes.AUDIO_RAW)
+                .setChannelCount(channels)
+                .setSampleRate(info.sampleRate)
+                .setPcmEncoding(C.ENCODING_PCM_16BIT)
+                .setAverageBitrate(info.sampleRate * channels * 16)
+                .setMaxInputSize(samplesPerBlock * channels * 2)
+                .build()
+        }
 
         override fun createSeekMap(dataStart: Long, dataSize: Long): SeekMap =
             LinearWavSeekMap(dataStart, dataSize, blockAlign, samplesPerBlock, info.sampleRate)
@@ -582,6 +573,8 @@ class NexoWavExtractor : Extractor {
             emittedFrames = 0L
             pendingBytes = 0
         }
+
+        protected abstract fun decodeBlock(block: ByteArray, length: Int): ByteArray
 
         override fun decodeNext(input: ExtractorInput, remainingBytes: Long): Boolean {
             val maxRemaining = if (remainingBytes == Long.MAX_VALUE) blockAlign.toLong() else remainingBytes
@@ -602,8 +595,8 @@ class NexoWavExtractor : Extractor {
                 return false
             }
             pendingBytes = 0
-            if (buffered >= 7 * channels) {
-                val decoded = decodeMsAdpcmBlock(blockBuf, buffered, channels, samplesPerBlock, coeffPairs)
+            if (buffered >= minHeaderBytes) {
+                val decoded = decodeBlock(blockBuf, buffered)
                 if (decoded.isNotEmpty()) {
                     val frames = decoded.size / (channels * 2)
                     val timeUs = startTimeUs + (emittedFrames * C.MICROS_PER_SECOND) / info.sampleRate
@@ -616,77 +609,44 @@ class NexoWavExtractor : Extractor {
         }
     }
 
+    private class MsAdpcmDecoder(
+        track: TrackOutput,
+        info: WavHeaderInfo,
+    ) : AdpcmBlockDecoder(
+        track = track,
+        info = info,
+        headerBytesPerChannel = 7,
+        defaultSamplesPerBlock = { align, ch -> (((align - 7 * ch) * 2) / ch + 2).coerceAtLeast(2) },
+    ) {
+        private val coeffPairs: Array<IntArray> = run {
+            val parsedCoeffCount = if (info.extraData.size >= 6) extraParser.readLittleEndianUnsignedShort() else 0
+            if (parsedCoeffCount in 1..32 && info.extraData.size >= 6 + parsedCoeffCount * 4) {
+                Array(parsedCoeffCount) {
+                    intArrayOf(
+                        extraParser.readLittleEndianShort().toInt(),
+                        extraParser.readLittleEndianShort().toInt(),
+                    )
+                }
+            } else {
+                DEFAULT_MS_ADPCM_COEFFS
+            }
+        }
+
+        override fun decodeBlock(block: ByteArray, length: Int): ByteArray =
+            decodeMsAdpcmBlock(block, length, channels, samplesPerBlock, coeffPairs)
+    }
+
     private class ImaAdpcmDecoder(
-        private val track: TrackOutput,
-        private val info: WavHeaderInfo,
-    ) : WavSampleDecoder {
-        private val channels = info.channels.coerceIn(1, 2)
-        private val blockAlign = info.blockAlign.coerceAtLeast(4 * channels)
-        private val samplesPerBlock: Int
-        private val blockBuf = ByteArray(blockAlign)
-        private var startTimeUs = 0L
-        private var emittedFrames = 0L
-        private var pendingBytes = 0
-
-        init {
-            val extra = ParsableByteArray(info.extraData)
-            if (info.extraData.size >= 2) {
-                extra.skipBytes(2) // cbSize
-            }
-            val parsedSamples = if (info.extraData.size >= 4) extra.readLittleEndianUnsignedShort() else 0
-            val fallbackSamples = ((blockAlign - 4 * channels) * 2) / channels + 1
-            samplesPerBlock = if (parsedSamples >= 1) parsedSamples else fallbackSamples.coerceAtLeast(1)
-        }
-
-        override val outputFormat: Format = Format.Builder()
-            .setSampleMimeType(MimeTypes.AUDIO_RAW)
-            .setChannelCount(channels)
-            .setSampleRate(info.sampleRate)
-            .setPcmEncoding(C.ENCODING_PCM_16BIT)
-            .setAverageBitrate(info.sampleRate * channels * 16)
-            .setMaxInputSize(samplesPerBlock * channels * 2)
-            .build()
-
-        override fun createSeekMap(dataStart: Long, dataSize: Long): SeekMap =
-            LinearWavSeekMap(dataStart, dataSize, blockAlign, samplesPerBlock, info.sampleRate)
-
-        override fun reset(timeUs: Long) {
-            startTimeUs = timeUs
-            emittedFrames = 0L
-            pendingBytes = 0
-        }
-
-        override fun decodeNext(input: ExtractorInput, remainingBytes: Long): Boolean {
-            val maxRemaining = if (remainingBytes == Long.MAX_VALUE) blockAlign.toLong() else remainingBytes
-            val toRead = min((blockAlign - pendingBytes).toLong(), maxRemaining).toInt()
-            var read = 0
-            var hitEof = false
-            if (toRead > 0) {
-                read = input.read(blockBuf, pendingBytes, toRead)
-                if (read == C.RESULT_END_OF_INPUT || read <= 0) {
-                    hitEof = true
-                    read = 0
-                }
-            }
-            val buffered = pendingBytes + read
-            val reachedEndOfChunk = remainingBytes != Long.MAX_VALUE && read >= remainingBytes
-            if (buffered < blockAlign && !hitEof && !reachedEndOfChunk) {
-                pendingBytes = buffered
-                return false
-            }
-            pendingBytes = 0
-            if (buffered >= 4 * channels) {
-                val decoded = decodeImaAdpcmBlock(blockBuf, buffered, channels, samplesPerBlock)
-                if (decoded.isNotEmpty()) {
-                    val frames = decoded.size / (channels * 2)
-                    val timeUs = startTimeUs + (emittedFrames * C.MICROS_PER_SECOND) / info.sampleRate
-                    track.sampleData(ParsableByteArray(decoded, decoded.size), decoded.size)
-                    track.sampleMetadata(timeUs, C.BUFFER_FLAG_KEY_FRAME, decoded.size, 0, null)
-                    emittedFrames += frames
-                }
-            }
-            return hitEof || reachedEndOfChunk
-        }
+        track: TrackOutput,
+        info: WavHeaderInfo,
+    ) : AdpcmBlockDecoder(
+        track = track,
+        info = info,
+        headerBytesPerChannel = 4,
+        defaultSamplesPerBlock = { align, ch -> (((align - 4 * ch) * 2) / ch + 1).coerceAtLeast(1) },
+    ) {
+        override fun decodeBlock(block: ByteArray, length: Int): ByteArray =
+            decodeImaAdpcmBlock(block, length, channels, samplesPerBlock)
     }
 
     private class CompressedPassthroughDecoder(

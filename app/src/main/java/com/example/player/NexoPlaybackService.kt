@@ -16,7 +16,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -26,6 +25,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.model.EqualizerState
 import com.example.data.model.ReverbPresetOption
+import com.example.data.model.parseEnumOrDefault
 import com.example.data.repository.NexoRepository
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -126,25 +126,17 @@ class NexoPlaybackService : MediaSessionService() {
 
         // Smart Previous behavior for headsets, lock screen, and notification
         val smartPlayer = object : ForwardingPlayer(player) {
-            override fun seekToPrevious() {
-                if (currentPosition > PREVIOUS_RESTART_THRESHOLD_MS) {
-                    seekTo(0L)
-                } else if (hasPreviousMediaItem()) {
-                    super.seekToPrevious()
-                } else {
-                    seekTo(0L)
+            private fun performSmartPrevious(seekSuper: () -> Unit) {
+                when {
+                    currentPosition > PREVIOUS_RESTART_THRESHOLD_MS -> seekTo(0L)
+                    hasPreviousMediaItem() -> seekSuper()
+                    else -> seekTo(0L)
                 }
             }
 
-            override fun seekToPreviousMediaItem() {
-                if (currentPosition > PREVIOUS_RESTART_THRESHOLD_MS) {
-                    seekTo(0L)
-                } else if (hasPreviousMediaItem()) {
-                    super.seekToPreviousMediaItem()
-                } else {
-                    seekTo(0L)
-                }
-            }
+            override fun seekToPrevious() = performSmartPrevious { super.seekToPrevious() }
+
+            override fun seekToPreviousMediaItem() = performSmartPrevious { super.seekToPreviousMediaItem() }
         }
 
         player.addListener(object : Player.Listener {
@@ -209,17 +201,19 @@ class NexoPlaybackService : MediaSessionService() {
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
-                val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                    .buildUpon()
-                    .add(SessionCommand(CMD_SYNC_EQUALIZER, Bundle.EMPTY))
-                    .add(SessionCommand(CMD_STOP_SERVICE, Bundle.EMPTY))
-                    .add(SessionCommand(CMD_GET_EQ_CAPABILITIES, Bundle.EMPTY))
-                    .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
-                    .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
-                    .build()
+                val isTrustedCaller = controller.packageName == packageName
+                val builder = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                if (isTrustedCaller) {
+                    builder
+                        .add(SessionCommand(CMD_SYNC_EQUALIZER, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_STOP_SERVICE, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_GET_EQ_CAPABILITIES, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                }
 
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setAvailableSessionCommands(sessionCommands)
+                    .setAvailableSessionCommands(builder.build())
                     .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
                     .build()
             }
@@ -230,6 +224,11 @@ class NexoPlaybackService : MediaSessionService() {
                 customCommand: SessionCommand,
                 args: Bundle,
             ): ListenableFuture<SessionResult> {
+                if (controller.packageName != packageName) {
+                    return Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED)
+                    )
+                }
                 when (customCommand.customAction) {
                     CMD_SYNC_EQUALIZER -> {
                         val bands = args.getIntArray(KEY_EQ_BANDS)?.toList() ?: List(10) { 0 }
@@ -242,9 +241,10 @@ class NexoPlaybackService : MediaSessionService() {
                             virtualizerEnabled = args.getBoolean(KEY_VIRT_ENABLED, false),
                             virtualizerStrength = args.getInt(KEY_VIRT_STRENGTH, 0),
                             reverbEnabled = args.getBoolean(KEY_REVERB_ENABLED, false),
-                            reverbPreset = runCatching {
-                                ReverbPresetOption.valueOf(args.getString(KEY_REVERB_PRESET, ReverbPresetOption.NONE.name))
-                            }.getOrDefault(ReverbPresetOption.NONE),
+                            reverbPreset = parseEnumOrDefault(
+                                args.getString(KEY_REVERB_PRESET, ReverbPresetOption.NONE.name),
+                                ReverbPresetOption.NONE,
+                            ),
                             balance = args.getFloat(KEY_BALANCE, 0f),
                         )
                         effectsManager.attachToSession(player.audioSessionId)

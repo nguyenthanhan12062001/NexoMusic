@@ -2,6 +2,18 @@
 
 ## Stable Releases
 
+### [1.1.6] (versionCode: 15) — STABLE — 2026-12-04
+- Tag: `v1.1.6`
+- Disabled Android backup extraction (allowBackup=false), restricted custom MediaSession commands to Nexo Music's own package, and blocked file:// URIs targeting private app storage
+- Moved queue readability checks, track metadata/cover file I/O, and external URI validation off the main thread to Dispatchers.IO and avoided redundant MediaController queue rebuilds on state-only updates
+- Removed unsafe !! null assertion in folder browsing, added SupervisorJob to Room seed initialization, memoized playlist filtering outside LazyColumn rows, and enforced >=48dp touch targets, accessibility descriptions, and theme tokens
+
+### [1.1.5] (versionCode: 13) — STABLE — 2026-12-04
+- Tag: `v1.1.5`
+- Consolidated duplicated track fallback artwork, enum parsing, and EQ CSV parsing into shared model helpers with unit test coverage
+- Extracted shared bitmap downsampling in NexoBitmapLoader, shared AdpcmBlockDecoder in NexoWavExtractor, and reusable command/previous helpers in PlaybackController and NexoPlaybackService
+- Removed unused search state in MainViewModel, simplified TrackEditorDialog cover preview via AlbumArtwork, and deduplicated unit/Robolectric test cases
+
 ### [1.1.4] (versionCode: 11) — STABLE — 2026-12-03
 - Tag: `v1.1.4`
 - Rebuilt Now Playing swipe-to-minimize with a stationary full-screen gesture layer so pointer coordinates stay completely decoupled from visual sheet translation
