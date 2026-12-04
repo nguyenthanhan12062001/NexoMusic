@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -79,6 +80,36 @@ import com.example.ui.theme.PlaylistLeafBg
 import com.example.ui.theme.PlaylistMoonBg
 import com.example.ui.theme.PlaylistStarBg
 import com.example.ui.theme.TextPrimaryWhite
+
+@Composable
+fun ThemedPhotoBackdrop(
+    @DrawableRes imageRes: Int = R.drawable.img_bg_playlist_cat,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalNexoIsDarkTheme.current
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = imageRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            cs.background.copy(alpha = if (isDark) 0.84f else 0.88f),
+                            cs.background.copy(alpha = if (isDark) 0.62f else 0.72f),
+                            cs.background.copy(alpha = if (isDark) 0.78f else 0.85f),
+                        )
+                    )
+                )
+        )
+    }
+}
 
 @Composable
 fun StarryDarkFantasyBackdrop(modifier: Modifier = Modifier) {

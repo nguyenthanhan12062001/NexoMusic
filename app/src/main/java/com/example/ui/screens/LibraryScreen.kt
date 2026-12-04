@@ -82,7 +82,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.MoreActionButton
 import com.example.ui.components.SearchActionButton
 import com.example.ui.components.SectionHeader
-import com.example.ui.components.StarryDarkFantasyBackdrop
+import com.example.ui.components.ThemedPhotoBackdrop
 import com.example.ui.components.formatDuration
 import com.example.ui.theme.CategoryBlueEnd
 import com.example.ui.theme.CategoryBlueStart
@@ -127,7 +127,7 @@ fun LibraryScreen(
     val cs = MaterialTheme.colorScheme
 
     Box(modifier = modifier.fillMaxSize()) {
-        StarryDarkFantasyBackdrop()
+        ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
 
         if (selectedCategory != null) {
             CategoryDetailView(

@@ -86,6 +86,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AudioFormats
 import com.example.data.model.Track
+import com.example.display.AdaptiveRefreshRateManager
 import com.example.player.NexoPlaybackService
 import com.example.ui.components.AlbumArtwork
 import com.example.ui.components.AnimatedSplashOverlay
@@ -111,10 +112,12 @@ class MainActivity : AppCompatActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val pendingOpenNowPlaying = mutableStateOf(false)
+    private lateinit var adaptiveRefreshRateManager: AdaptiveRefreshRateManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_MyApplication)
         super.onCreate(savedInstanceState)
+        adaptiveRefreshRateManager = AdaptiveRefreshRateManager(this).also { it.attachTo(this) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { splashScreenView ->
                 splashScreenView.animate()
@@ -174,10 +177,15 @@ class MainActivity : AppCompatActivity() {
                             viewModel = viewModel,
                             openNowPlayingSignal = pendingOpenNowPlaying.value,
                             onConsumeOpenNowPlayingSignal = { pendingOpenNowPlaying.value = false },
+                            splashActive = !splashDismissed,
+                            onMotionActiveChanged = { adaptiveRefreshRateManager.setMotionActive(it) },
                         )
                     }
 
                     if (!splashDismissed) {
+                        LaunchedEffect(Unit) {
+                            adaptiveRefreshRateManager.setMotionActive(true)
+                        }
                         AnimatedSplashOverlay(
                             isAppReady = isAppReady,
                             onSplashExitCompleted = { viewModel.markSplashDismissed() },
@@ -212,6 +220,8 @@ private fun NexoRootContent(
     viewModel: MainViewModel,
     openNowPlayingSignal: Boolean,
     onConsumeOpenNowPlayingSignal: () -> Unit,
+    splashActive: Boolean,
+    onMotionActiveChanged: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -293,6 +303,20 @@ private fun NexoRootContent(
     var isLanguagePickerOpen by rememberSaveable { mutableStateOf(false) }
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
     var editingTrack by remember { mutableStateOf<Track?>(null) }
+
+    val isMotionActive by remember(splashActive) {
+        derivedStateOf {
+            splashActive ||
+                expandProgress.isRunning ||
+                pagerState.isScrollInProgress ||
+                libraryListState.isScrollInProgress ||
+                playlistListState.isScrollInProgress ||
+                settingsListState.isScrollInProgress
+        }
+    }
+    LaunchedEffect(isMotionActive) {
+        onMotionActiveChanged(isMotionActive)
+    }
 
     LaunchedEffect(openNowPlayingSignal) {
         if (openNowPlayingSignal && playbackState.currentTrack != null) {

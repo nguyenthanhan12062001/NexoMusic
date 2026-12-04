@@ -11,6 +11,8 @@ import com.example.data.model.ReverbPresetOption
 import com.example.data.model.parseEnumOrDefault
 import com.example.data.model.parseEqBandsCsv
 import com.example.data.model.resolveTrackFallbackArtworkRes
+import com.example.display.AdaptiveRefreshRatePolicy
+import com.example.display.DisplayModeCandidate
 import com.example.localization.LanguageManager
 import com.example.player.NexoWavExtractor
 import com.example.ui.components.formatSpeedLabel
@@ -415,6 +417,113 @@ class ExampleUnitTest {
         assertEquals(List(10) { 0 }, parseEqBandsCsv("100,-200,bad,300"))
         assertEquals(List(10) { 0 }, parseEqBandsCsv(null))
         assertEquals(List(10) { 0 }, parseEqBandsCsv(""))
+    }
+
+    @Test
+    fun `adaptive refresh rate profile supports 60 90 120 and fractional rates at same resolution`() {
+        val m60 = DisplayModeCandidate(1, 1080, 2400, 60f, isSeamlessFromCurrent = true)
+        val m90 = DisplayModeCandidate(2, 1080, 2400, 90.02f, isSeamlessFromCurrent = true)
+        val m120 = DisplayModeCandidate(3, 1080, 2400, 119.88f, isSeamlessFromCurrent = true)
+        val mDifferentRes144 = DisplayModeCandidate(4, 1440, 3200, 144f, isSeamlessFromCurrent = true)
+
+        val profile60 = AdaptiveRefreshRatePolicy.buildDisplayProfile(m60, listOf(m60), supportsNativeArr = false)
+        assertEquals(60f, profile60.maxSupportedRefreshRate, 0.01f)
+        val policy60 = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = profile60,
+            isForeground = true,
+            isPowerSaveMode = false,
+            isThermalConstrained = false,
+            isMotionActive = false,
+            sdkInt = 34,
+        )
+        assertEquals(60f, policy60.targetWindowRefreshRate, 0.01f)
+
+        val profile90 = AdaptiveRefreshRatePolicy.buildDisplayProfile(m60, listOf(m60, m90), supportsNativeArr = false)
+        assertEquals(90.02f, profile90.maxSupportedRefreshRate, 0.01f)
+
+        val profile120 = AdaptiveRefreshRatePolicy.buildDisplayProfile(
+            m60,
+            listOf(m60, m90, m120, mDifferentRes144),
+            supportsNativeArr = false,
+        )
+        assertEquals(119.88f, profile120.maxSupportedRefreshRate, 0.01f)
+        assertEquals(3, profile120.supportedRefreshRates.size)
+
+        val policy120 = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = profile120,
+            isForeground = true,
+            isPowerSaveMode = false,
+            isThermalConstrained = false,
+            isMotionActive = true,
+            sdkInt = 34,
+        )
+        assertEquals(119.88f, policy120.targetWindowRefreshRate, 0.01f)
+        assertEquals(3, policy120.preferredDisplayModeId)
+        assertEquals(119.88f, policy120.surfaceFrameRate, 0.01f)
+    }
+
+    @Test
+    fun `adaptive refresh rate backs off under battery saver thermal stress and background while keeping ARR dynamic`() {
+        val m60 = DisplayModeCandidate(1, 1080, 2400, 60f, isSeamlessFromCurrent = true)
+        val m120 = DisplayModeCandidate(2, 1080, 2400, 120f, isSeamlessFromCurrent = true)
+        val arrProfile = AdaptiveRefreshRatePolicy.buildDisplayProfile(m60, listOf(m60, m120), supportsNativeArr = true)
+
+        val arrIdle = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = arrProfile,
+            isForeground = true,
+            isPowerSaveMode = false,
+            isThermalConstrained = false,
+            isMotionActive = false,
+            sdkInt = 35,
+        )
+        assertEquals(0f, arrIdle.targetWindowRefreshRate, 0.01f)
+        assertFalse(arrIdle.preferHighCategoryView)
+        assertEquals(0f, arrIdle.surfaceFrameRate, 0.01f)
+
+        val arrMotion = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = arrProfile,
+            isForeground = true,
+            isPowerSaveMode = false,
+            isThermalConstrained = false,
+            isMotionActive = true,
+            sdkInt = 35,
+        )
+        assertTrue(arrMotion.preferHighCategoryView)
+        assertEquals(120f, arrMotion.surfaceFrameRate, 0.01f)
+
+        val batterySaver = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = arrProfile,
+            isForeground = true,
+            isPowerSaveMode = true,
+            isThermalConstrained = false,
+            isMotionActive = true,
+            sdkInt = 35,
+        )
+        assertEquals(0f, batterySaver.targetWindowRefreshRate, 0.01f)
+        assertFalse(batterySaver.preferHighCategoryView)
+        assertEquals(0f, batterySaver.surfaceFrameRate, 0.01f)
+
+        val thermalThrottled = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = arrProfile,
+            isForeground = true,
+            isPowerSaveMode = false,
+            isThermalConstrained = true,
+            isMotionActive = true,
+            sdkInt = 34,
+        )
+        assertEquals(0f, thermalThrottled.targetWindowRefreshRate, 0.01f)
+        assertEquals(0, thermalThrottled.preferredDisplayModeId)
+
+        val backgrounded = AdaptiveRefreshRatePolicy.resolvePolicy(
+            profile = arrProfile,
+            isForeground = false,
+            isPowerSaveMode = false,
+            isThermalConstrained = false,
+            isMotionActive = true,
+            sdkInt = 34,
+        )
+        assertEquals(0f, backgrounded.targetWindowRefreshRate, 0.01f)
+        assertEquals(0f, backgrounded.surfaceFrameRate, 0.01f)
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

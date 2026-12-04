@@ -62,7 +62,7 @@ import com.example.data.model.RepeatOption
 import com.example.localization.LanguageManager
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SearchActionButton
-import com.example.ui.components.StarryDarkFantasyBackdrop
+import com.example.ui.components.ThemedPhotoBackdrop
 
 @Composable
 fun SettingsScreen(
@@ -88,7 +88,7 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
 
     androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
-        StarryDarkFantasyBackdrop()
+        ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
 
         LazyColumn(
             state = listState,

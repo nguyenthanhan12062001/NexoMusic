@@ -4,22 +4,34 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.6",
-    "versionCode": 15,
-    "tag": "v1.1.6",
+    "versionName": "1.1.7",
+    "versionCode": 17,
+    "tag": "v1.1.7",
     "releaseDate": "2026-12-04",
     "status": "draft",
-    "releaseNotes": "Hardened security (disabled adb backup, caller-restricted MediaSession custom commands, private file URI guard), moved playback and metadata file I/O off the main thread, eliminated redundant queue rebuilds, and fixed Kotlin safety and Compose accessibility findings."
+    "releaseNotes": "Added automatic Adaptive High Refresh Rate optimization supporting 60/90/120Hz+ and fractional display modes with battery/thermal protection, and unified Playlist photo background across Library and Settings."
   },
   "beta": {
-    "versionName": "1.2.0-beta.7",
-    "versionCode": 16,
-    "tag": "v1.2.0-beta.7",
+    "versionName": "1.2.0-beta.8",
+    "versionCode": 18,
+    "tag": "v1.2.0-beta.8",
     "releaseDate": "2026-12-04",
     "status": "draft",
-    "releaseNotes": "Beta baseline synced with v1.1.6 security, performance, Kotlin safety, and Compose accessibility hardening."
+    "releaseNotes": "Beta baseline synced with v1.1.7 adaptive refresh rate optimization and unified Library/Settings photo backdrop."
   },
   "history": [
+    {
+      "versionName": "1.1.7",
+      "versionCode": 17,
+      "channel": "stable",
+      "tag": "v1.1.7",
+      "releaseDate": "2026-12-04",
+      "notes": [
+        "Added AdaptiveRefreshRateManager and pure policy engine to automatically detect Display supported modes (including non-integer refresh rates), monitor DisplayListener/Battery Saver/Thermal status, and coordinate VSYNC/ARR frame rate without any manual FPS settings",
+        "Preserved Android 15+ Adaptive Refresh Rate (ARR) power balancing and touch boost while safely falling back across older Android APIs and deduplicating Surface/Window updates",
+        "Unified Library, Playlist, and Settings screens with shared ThemedPhotoBackdrop artwork and theme-aware gradient scrim"
+      ]
+    },
     {
       "versionName": "1.1.6",
       "versionCode": 15,

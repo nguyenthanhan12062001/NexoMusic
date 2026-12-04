@@ -68,6 +68,7 @@ import com.example.ui.components.GradientButton
 import com.example.ui.components.MoreActionButton
 import com.example.ui.components.PlaylistArtworkBadge
 import com.example.ui.components.SearchActionButton
+import com.example.ui.components.ThemedPhotoBackdrop
 import com.example.ui.theme.LocalNexoIsDarkTheme
 
 @Composable
@@ -103,25 +104,7 @@ fun PlaylistScreen(
     var headerMenuOpen by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Image(
-            painter = painterResource(id = R.drawable.img_bg_playlist_cat),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            cs.background.copy(alpha = if (isDark) 0.84f else 0.88f),
-                            cs.background.copy(alpha = if (isDark) 0.62f else 0.72f),
-                            cs.background.copy(alpha = if (isDark) 0.78f else 0.85f),
-                        )
-                    )
-                )
-        )
+        ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
 
         val activePlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
         if (activePlaylist != null) {

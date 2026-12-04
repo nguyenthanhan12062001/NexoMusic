@@ -2,6 +2,12 @@
 
 ## Stable Releases
 
+### [1.1.7] (versionCode: 17) — STABLE — 2026-12-04
+- Tag: `v1.1.7`
+- Added AdaptiveRefreshRateManager and pure policy engine to automatically detect Display supported modes (including non-integer refresh rates), monitor DisplayListener/Battery Saver/Thermal status, and coordinate VSYNC/ARR frame rate without any manual FPS settings
+- Preserved Android 15+ Adaptive Refresh Rate (ARR) power balancing and touch boost while safely falling back across older Android APIs and deduplicating Surface/Window updates
+- Unified Library, Playlist, and Settings screens with shared ThemedPhotoBackdrop artwork and theme-aware gradient scrim
+
 ### [1.1.6] (versionCode: 15) — STABLE — 2026-12-04
 - Tag: `v1.1.6`
 - Disabled Android backup extraction (allowBackup=false), restricted custom MediaSession commands to Nexo Music's own package, and blocked file:// URIs targeting private app storage
