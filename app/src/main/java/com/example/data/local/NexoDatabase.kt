@@ -83,6 +83,32 @@ data class TrackMetadataOverrideEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
+@Entity(tableName = "favorite_tracks")
+data class FavoriteTrackEntity(
+    @PrimaryKey val trackId: String,
+    val favoritedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "track_play_stats")
+data class TrackPlayStatsEntity(
+    @PrimaryKey val trackId: String,
+    val playCount: Int = 0,
+    val totalListenMs: Long = 0L,
+    val lastPlayedAt: Long = System.currentTimeMillis(),
+)
+
+data class ListeningSummaryRow(
+    val totalPlays: Int = 0,
+    val totalListenMs: Long = 0L,
+)
+
+@Entity(tableName = "track_lyrics")
+data class TrackLyricsEntity(
+    @PrimaryKey val trackId: String,
+    val rawLrc: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 @Dao
 interface PlaylistDao {
     @Query(
@@ -159,11 +185,62 @@ interface TrackMetadataOverrideDao {
     @Query("SELECT * FROM track_metadata_overrides")
     fun observeOverrides(): Flow<List<TrackMetadataOverrideEntity>>
 
+    @Query("SELECT * FROM track_metadata_overrides")
+    suspend fun getAllOverrides(): List<TrackMetadataOverrideEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOverride(override: TrackMetadataOverrideEntity)
 
     @Query("DELETE FROM track_metadata_overrides WHERE trackId = :trackId")
     suspend fun deleteOverride(trackId: String)
+}
+
+@Dao
+interface FavoriteTrackDao {
+    @Query("SELECT trackId FROM favorite_tracks ORDER BY favoritedAt DESC")
+    fun observeFavoriteIds(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM favorite_tracks WHERE trackId = :trackId)")
+    suspend fun isFavorite(trackId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addFavorite(entry: FavoriteTrackEntity)
+
+    @Query("DELETE FROM favorite_tracks WHERE trackId = :trackId")
+    suspend fun removeFavorite(trackId: String)
+}
+
+@Dao
+interface TrackPlayStatsDao {
+    @Query("SELECT * FROM track_play_stats ORDER BY playCount DESC, lastPlayedAt DESC")
+    fun observeStats(): Flow<List<TrackPlayStatsEntity>>
+
+    @Query("SELECT COALESCE(SUM(playCount), 0) AS totalPlays, COALESCE(SUM(totalListenMs), 0) AS totalListenMs FROM track_play_stats")
+    fun observeSummary(): Flow<ListeningSummaryRow>
+
+    @Query("SELECT * FROM track_play_stats WHERE trackId = :trackId LIMIT 1")
+    suspend fun getById(trackId: String): TrackPlayStatsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: TrackPlayStatsEntity)
+}
+
+@Dao
+interface TrackLyricsDao {
+    @Query("SELECT * FROM track_lyrics WHERE trackId = :trackId LIMIT 1")
+    suspend fun getLyrics(trackId: String): TrackLyricsEntity?
+
+    @Query("SELECT * FROM track_lyrics WHERE trackId = :trackId LIMIT 1")
+    fun observeLyrics(trackId: String): Flow<TrackLyricsEntity?>
+
+    @Query("SELECT * FROM track_lyrics")
+    suspend fun getAllLyrics(): List<TrackLyricsEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLyrics(entry: TrackLyricsEntity)
+
+    @Query("DELETE FROM track_lyrics WHERE trackId = :trackId")
+    suspend fun deleteLyrics(trackId: String)
 }
 
 @Database(
@@ -174,8 +251,11 @@ interface TrackMetadataOverrideDao {
         RecentlyPlayedEntity::class,
         ImportedTrackEntity::class,
         TrackMetadataOverrideEntity::class,
+        FavoriteTrackEntity::class,
+        TrackPlayStatsEntity::class,
+        TrackLyricsEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class NexoDatabase : RoomDatabase() {
@@ -184,6 +264,9 @@ abstract class NexoDatabase : RoomDatabase() {
     abstract fun recentlyPlayedDao(): RecentlyPlayedDao
     abstract fun importedTrackDao(): ImportedTrackDao
     abstract fun trackMetadataOverrideDao(): TrackMetadataOverrideDao
+    abstract fun favoriteTrackDao(): FavoriteTrackDao
+    abstract fun trackPlayStatsDao(): TrackPlayStatsDao
+    abstract fun trackLyricsDao(): TrackLyricsDao
 
     companion object {
         @Volatile
@@ -214,6 +297,41 @@ abstract class NexoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_tracks` (
+                        `trackId` TEXT NOT NULL,
+                        `favoritedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_play_stats` (
+                        `trackId` TEXT NOT NULL,
+                        `playCount` INTEGER NOT NULL,
+                        `totalListenMs` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_lyrics` (
+                        `trackId` TEXT NOT NULL,
+                        `rawLrc` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): NexoDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: buildDatabase(context.applicationContext).also { INSTANCE = it }
@@ -227,7 +345,7 @@ abstract class NexoDatabase : RoomDatabase() {
                 NexoDatabase::class.java,
                 "nexo_music.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(
                     object : Callback() {
                         override fun onCreate(sqliteDb: SupportSQLiteDatabase) {

@@ -372,6 +372,64 @@ class PlaybackController(context: Context) {
         }
     }
 
+    fun playNext(track: Track) {
+        val ctrl = mediaController ?: return
+        val item = trackToMediaItem(track)
+        if (ctrl.mediaItemCount == 0) {
+            ctrl.setMediaItems(listOf(item), 0, 0L)
+            ctrl.prepare()
+            ctrl.play()
+            syncFromController(ctrl, rebuildQueue = true)
+            return
+        }
+        val curIdx = ctrl.currentMediaItemIndex.coerceIn(0, ctrl.mediaItemCount - 1)
+        val insertIdx = (curIdx + 1).coerceIn(0, ctrl.mediaItemCount)
+        ctrl.addMediaItem(insertIdx, item)
+        syncFromController(ctrl, rebuildQueue = true)
+    }
+
+    fun addToQueueEnd(track: Track) {
+        val ctrl = mediaController ?: return
+        val item = trackToMediaItem(track)
+        if (ctrl.mediaItemCount == 0) {
+            ctrl.setMediaItems(listOf(item), 0, 0L)
+            ctrl.prepare()
+            ctrl.play()
+        } else {
+            ctrl.addMediaItem(item)
+        }
+        syncFromController(ctrl, rebuildQueue = true)
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val ctrl = mediaController ?: return
+        val count = ctrl.mediaItemCount
+        if (fromIndex !in 0 until count || toIndex !in 0 until count || fromIndex == toIndex) return
+        ctrl.moveMediaItem(fromIndex, toIndex)
+        syncFromController(ctrl, rebuildQueue = true)
+    }
+
+    fun removeQueueItem(index: Int) {
+        val ctrl = mediaController ?: return
+        val count = ctrl.mediaItemCount
+        if (index !in 0 until count) return
+        val wasOnly = count == 1
+        ctrl.removeMediaItem(index)
+        if (wasOnly) {
+            ctrl.stop()
+        }
+        syncFromController(ctrl, rebuildQueue = true)
+    }
+
+    fun syncAudioTransitions(crossfadeSeconds: Int, gaplessEnabled: Boolean, replayGainEnabled: Boolean) {
+        val args = Bundle().apply {
+            putInt(NexoPlaybackService.KEY_CROSSFADE_SECONDS, crossfadeSeconds.coerceIn(0, 10))
+            putBoolean(NexoPlaybackService.KEY_GAPLESS_ENABLED, gaplessEnabled)
+            putBoolean(NexoPlaybackService.KEY_REPLAY_GAIN_ENABLED, replayGainEnabled)
+        }
+        sendSessionCommand(NexoPlaybackService.CMD_SET_AUDIO_TRANSITIONS, args) {}
+    }
+
     fun togglePlayPause() {
         val ctrl = mediaController ?: return
         if (ctrl.isPlaying) {

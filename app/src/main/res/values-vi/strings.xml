@@ -259,4 +259,53 @@
     <string name="msg_update_no_internet">Không có kết nối mạng. Hãy bật mạng để kiểm tra cập nhật.</string>
     <string name="msg_update_installer_failed">Không thể tự mở trình cài đặt. Vui lòng nhấn Cài đặt ngay.</string>
     <string name="msg_update_permission_granted_installing">Đã cấp quyền. Đang mở trình cài đặt…</string>
+
+    <!-- Favorites, Stats & Queue Actions -->
+    <string name="category_favorites">Yêu thích</string>
+    <string name="category_most_played">Nghe nhiều</string>
+    <string name="empty_favorites_title">Chạm vào biểu tượng trái tim để lưu bài hát yêu thích.</string>
+    <string name="empty_stats_title">Phát nhạc để bắt đầu thống kê lượt nghe của bạn.</string>
+    <string name="stats_total_plays">Tổng lượt phát</string>
+    <string name="stats_listen_time">Thời gian nghe</string>
+    <string name="action_toggle_favorite">Thích / Bỏ thích</string>
+    <string name="action_play_next">Phát tiếp theo</string>
+    <string name="action_add_to_queue">Thêm vào hàng đợi</string>
+    <string name="msg_playing_next">Sẽ phát \"%1$s\" tiếp theo</string>
+    <string name="msg_added_to_queue">Đã thêm \"%1$s\" vào hàng đợi</string>
+    <string name="queue_move_up">Đưa lên</string>
+    <string name="queue_move_down">Đưa xuống</string>
+
+    <!-- Synced Lyrics -->
+    <string name="lyrics_title">Lời bài hát</string>
+    <string name="lyrics_synced_badge">ĐỒNG BỘ</string>
+    <string name="lyrics_plain_badge">VĂN BẢN</string>
+    <string name="lyrics_import_lrc">Nhập .lrc</string>
+    <string name="lyrics_paste_edit">Dán / Sửa lời</string>
+    <string name="lyrics_empty_title">Chưa có lời bài hát</string>
+    <string name="lyrics_empty_subtitle">Chọn tệp .lrc hoặc dán lời bài hát đồng bộ thời gian để hát theo.</string>
+    <string name="lyrics_paste_hint">[00:12.50] Dán lời bài hát hoặc định dạng LRC tại đây…</string>
+    <string name="msg_lyrics_saved">Đã lưu lời bài hát</string>
+    <string name="msg_lyrics_cleared">Đã xóa lời bài hát đã lưu</string>
+    <string name="msg_lyrics_import_failed">Không thể đọc tệp lời bài hát đã chọn.</string>
+
+    <!-- Audiophile Playback, Waveform & Backup -->
+    <string name="settings_waveform_title">Thanh tua dạng sóng</string>
+    <string name="settings_waveform_sub">Hiển thị biểu đồ biên độ âm thanh thay cho thanh kéo thường</string>
+    <string name="settings_crossfade_title">Chuyển bài mượt (Crossfade)</string>
+    <string name="settings_crossfade_sub">Giảm dần âm lượng mượt mà khi chuyển sang bài kế tiếp</string>
+    <string name="settings_gapless_title">Phát liền mạch (Gapless)</string>
+    <string name="settings_gapless_sub">Chuyển tiếp không khoảng lặng giữa các bài hát</string>
+    <string name="settings_replay_gain_title">Cân bằng âm lượng (ReplayGain)</string>
+    <string name="settings_replay_gain_sub">Giữ mức âm lượng đồng đều giữa các bài hát</string>
+    <string name="settings_off">Tắt</string>
+    <string name="settings_seconds_format">%1$d giây</string>
+    <string name="settings_section_backup">Sao lưu &amp; Khôi phục</string>
+    <string name="settings_backup_export">Xuất bản sao lưu (.json)</string>
+    <string name="settings_backup_export_sub">Lưu playlist, bài yêu thích, EQ tùy chỉnh và lời bài hát</string>
+    <string name="settings_backup_import">Nhập bản sao lưu (.json)</string>
+    <string name="settings_backup_import_sub">Khôi phục dữ liệu từ tệp sao lưu JSON của Nexo Music</string>
+    <string name="msg_backup_exported">Đã xuất tệp sao lưu thành công</string>
+    <string name="msg_backup_imported">Đã khôi phục %1$d playlist &amp; %2$d bài yêu thích</string>
+    <string name="msg_backup_failed">Không thể xử lý tệp sao lưu.</string>
+    <string name="widget_description">Điều khiển phát nhạc nhanh và hiển thị bài hát đang phát</string>
 </resources>

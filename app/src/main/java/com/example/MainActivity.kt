@@ -239,10 +239,17 @@ private fun NexoRootContent(
 
     val tracks by viewModel.allTracks.collectAsStateWithLifecycle()
     val recentTracks by viewModel.recentlyPlayedTracks.collectAsStateWithLifecycle()
+    val favoriteTrackIds by viewModel.favoriteTrackIds.collectAsStateWithLifecycle()
+    val favoriteTracks by viewModel.favoriteTracks.collectAsStateWithLifecycle()
+    val mostPlayedTracks by viewModel.mostPlayedTracks.collectAsStateWithLifecycle()
+    val trackPlayCounts by viewModel.trackPlayCounts.collectAsStateWithLifecycle()
+    val listeningSummary by viewModel.listeningSummary.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val discoveryState by viewModel.discoveryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val currentLyrics by viewModel.currentLyrics.collectAsStateWithLifecycle()
+    val currentWaveform by viewModel.currentWaveform.collectAsStateWithLifecycle()
     val eqState by viewModel.equalizerState.collectAsStateWithLifecycle()
     val customPresets by viewModel.customEqPresets.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -280,6 +287,29 @@ private fun NexoRootContent(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         viewModel.importAudioFiles(uris)
+    }
+
+    var pendingLyricsTrackId by remember { mutableStateOf<String?>(null) }
+    val lrcPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val targetId = pendingLyricsTrackId
+        pendingLyricsTrackId = null
+        if (uri != null && !targetId.isNullOrBlank()) {
+            viewModel.importLyricsUri(targetId, uri)
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.exportBackup(uri)
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importBackup(uri)
     }
 
     val unknownSourcesLauncher = rememberLauncherForActivityResult(
@@ -436,6 +466,11 @@ private fun NexoRootContent(
                         tracks = tracks,
                         recentTracks = recentTracks,
                         playlists = playlists,
+                        favoriteTrackIds = favoriteTrackIds,
+                        favoriteTracks = favoriteTracks,
+                        mostPlayedTracks = mostPlayedTracks,
+                        trackPlayCounts = trackPlayCounts,
+                        listeningSummary = listeningSummary,
                         currentTrackId = playbackState.currentTrack?.id,
                         isPlaying = playbackState.isPlaying,
                         isScanning = isScanning,
@@ -454,6 +489,9 @@ private fun NexoRootContent(
                         onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
                         onAddTrackToPlaylist = { pl, tr -> viewModel.addTrackToPlaylist(pl, tr.id) },
                         onEditTrack = { editingTrack = it },
+                        onToggleFavorite = { viewModel.toggleFavorite(it) },
+                        onPlayNext = { viewModel.playNext(it) },
+                        onAddToQueue = { viewModel.addToQueueEnd(it) },
                         onStopPlayback = { viewModel.stopPlayback() },
                     )
 
@@ -475,6 +513,10 @@ private fun NexoRootContent(
                         onAddTrackToPlaylist = { pl, tr -> viewModel.addTrackToPlaylist(pl, tr.id) },
                         onRemoveTrackFromPlaylist = { plId, trId -> viewModel.removeTrackFromPlaylist(plId, trId) },
                         onEditTrack = { editingTrack = it },
+                        favoriteTrackIds = favoriteTrackIds,
+                        onToggleFavorite = { viewModel.toggleFavorite(it) },
+                        onPlayNext = { viewModel.playNext(it) },
+                        onAddToQueue = { viewModel.addToQueueEnd(it) },
                     )
 
                     else -> SettingsScreen(
@@ -511,6 +553,12 @@ private fun NexoRootContent(
                                 viewModel.updateManager.buildUnknownSourcesSettingsIntent()
                             )
                         },
+                        onSetCrossfadeSeconds = { viewModel.setCrossfadeSeconds(it) },
+                        onToggleGapless = { viewModel.setGaplessEnabled(it) },
+                        onToggleReplayGain = { viewModel.setReplayGainEnabled(it) },
+                        onToggleWaveformSeekbar = { viewModel.setWaveformSeekbarEnabled(it) },
+                        onExportBackup = { exportBackupLauncher.launch("nexo_music_backup.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                     )
                 }
             }
@@ -560,6 +608,19 @@ private fun NexoRootContent(
             onCancelSleepTimer = { viewModel.cancelSleepTimer() },
             onDismissPlaybackError = { viewModel.dismissPlaybackError() },
             onEditTrack = { editingTrack = it },
+            favoriteTrackIds = favoriteTrackIds,
+            currentLyrics = currentLyrics,
+            waveformBars = currentWaveform,
+            waveformSeekbarEnabled = settings.waveformSeekbarEnabled,
+            onToggleFavorite = { viewModel.toggleFavorite(it) },
+            onPickLrcFile = { targetTrack ->
+                pendingLyricsTrackId = targetTrack.id
+                lrcPickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+            },
+            onSaveCustomLyrics = { trackId, text -> viewModel.saveCustomLyrics(trackId, text) },
+            onClearCustomLyrics = { trackId -> viewModel.clearCustomLyrics(trackId) },
+            onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
+            onRemoveQueueItem = { idx -> viewModel.removeQueueItem(idx) },
         )
 
         // Search Overlay

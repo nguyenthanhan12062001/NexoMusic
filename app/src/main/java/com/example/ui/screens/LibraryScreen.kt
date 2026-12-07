@@ -26,10 +26,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.ListeningSummaryRow
 import com.example.data.model.Playlist
 import com.example.data.model.Track
 import com.example.ui.components.AlbumArtwork
@@ -119,6 +125,11 @@ fun LibraryScreen(
     tracks: List<Track>,
     recentTracks: List<Track>,
     playlists: List<Playlist>,
+    favoriteTrackIds: Set<String> = emptySet(),
+    favoriteTracks: List<Track> = emptyList(),
+    mostPlayedTracks: List<Track> = emptyList(),
+    trackPlayCounts: Map<String, Int> = emptyMap(),
+    listeningSummary: ListeningSummaryRow = ListeningSummaryRow(),
     currentTrackId: String?,
     isPlaying: Boolean,
     isScanning: Boolean,
@@ -134,6 +145,9 @@ fun LibraryScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onEditTrack: (Track) -> Unit,
+    onToggleFavorite: (String) -> Unit = {},
+    onPlayNext: (Track) -> Unit = {},
+    onAddToQueue: (Track) -> Unit = {},
     onStopPlayback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -151,6 +165,11 @@ fun LibraryScreen(
                 category = selectedCategory,
                 tracks = tracks,
                 recentTracks = recentTracks,
+                favoriteTracks = favoriteTracks,
+                mostPlayedTracks = mostPlayedTracks,
+                favoriteTrackIds = favoriteTrackIds,
+                trackPlayCounts = trackPlayCounts,
+                listeningSummary = listeningSummary,
                 playlists = playlists,
                 currentTrackId = currentTrackId,
                 isPlaying = isPlaying,
@@ -159,6 +178,9 @@ fun LibraryScreen(
                 onPlayTrack = onPlayTrack,
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
                 onEditTrack = onEditTrack,
+                onToggleFavorite = onToggleFavorite,
+                onPlayNext = onPlayNext,
+                onAddToQueue = onAddToQueue,
             )
         } else {
             val counts = remember(tracks) { computeLibraryCounts(tracks) }
@@ -346,6 +368,29 @@ fun LibraryScreen(
                                     .testTag("category_recordings"),
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BentoCategoryTile(
+                                title = stringResource(R.string.category_favorites),
+                                countLabel = favoriteTracks.size.toString(),
+                                icon = Icons.Rounded.Favorite,
+                                onClick = { onOpenCategory(LibraryCategoryFilter.FAVORITES) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_favorites"),
+                            )
+                            BentoCategoryTile(
+                                title = stringResource(R.string.category_most_played),
+                                countLabel = mostPlayedTracks.size.toString(),
+                                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                                onClick = { onOpenCategory(LibraryCategoryFilter.MOST_PLAYED) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_most_played"),
+                            )
+                        }
                     }
                 }
 
@@ -412,9 +457,14 @@ fun LibraryScreen(
                             isCurrent = track.id == currentTrackId,
                             isPlaying = isPlaying && track.id == currentTrackId,
                             playlists = playlists,
+                            isFavorite = track.id in favoriteTrackIds,
+                            playCount = trackPlayCounts[track.id] ?: 0,
                             onClick = { onPlayTrack(track, tracks) },
                             onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
                             onEditTrack = { onEditTrack(track) },
+                            onToggleFavorite = { onToggleFavorite(track.id) },
+                            onPlayNext = { onPlayNext(track) },
+                            onAddToQueue = { onAddToQueue(track) },
                             showDivider = index < previewTracks.lastIndex,
                         )
                     }
@@ -703,7 +753,12 @@ fun TrackRowItem(
     playlists: List<Playlist>,
     onClick: () -> Unit,
     onAddToPlaylist: (Playlist) -> Unit,
+    isFavorite: Boolean = false,
+    playCount: Int = 0,
     onEditTrack: (() -> Unit)? = null,
+    onToggleFavorite: (() -> Unit)? = null,
+    onPlayNext: (() -> Unit)? = null,
+    onAddToQueue: (() -> Unit)? = null,
     trailingRemoveAction: (() -> Unit)? = null,
     showDivider: Boolean = true,
     modifier: Modifier = Modifier,
@@ -778,10 +833,38 @@ fun TrackRowItem(
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
+                    if (playCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = cs.primary.copy(alpha = 0.12f),
+                        ) {
+                            Text(
+                                text = "${playCount}×",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                     Text(
                         text = formatDuration(track.durationMs),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (onToggleFavorite != null) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("track_favorite_btn_${track.id}"),
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = stringResource(R.string.action_toggle_favorite),
+                        tint = if (isFavorite) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -802,6 +885,26 @@ fun TrackRowItem(
                     onDismissRequest = { menuOpen = false },
                     containerColor = cs.surface,
                 ) {
+                    if (onPlayNext != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_play_next), color = cs.onSurface) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = cs.primary) },
+                            onClick = {
+                                menuOpen = false
+                                onPlayNext()
+                            },
+                        )
+                    }
+                    if (onAddToQueue != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_add_to_queue), color = cs.onSurface) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, tint = cs.primary) },
+                            onClick = {
+                                menuOpen = false
+                                onAddToQueue()
+                            },
+                        )
+                    }
                     if (onEditTrack != null) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_edit_track), color = cs.onSurface) },
@@ -858,6 +961,11 @@ private fun CategoryDetailView(
     category: LibraryCategoryFilter,
     tracks: List<Track>,
     recentTracks: List<Track>,
+    favoriteTracks: List<Track>,
+    mostPlayedTracks: List<Track>,
+    favoriteTrackIds: Set<String>,
+    trackPlayCounts: Map<String, Int>,
+    listeningSummary: ListeningSummaryRow,
     playlists: List<Playlist>,
     currentTrackId: String?,
     isPlaying: Boolean,
@@ -866,6 +974,9 @@ private fun CategoryDetailView(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onEditTrack: (Track) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddToQueue: (Track) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     var selectedFolder by remember(category) { mutableStateOf<String?>(null) }
@@ -884,6 +995,8 @@ private fun CategoryDetailView(
         category == LibraryCategoryFilter.GENRES -> stringResource(R.string.category_genres)
         category == LibraryCategoryFilter.FOLDERS -> stringResource(R.string.category_folders)
         category == LibraryCategoryFilter.RECORDINGS -> stringResource(R.string.category_recordings)
+        category == LibraryCategoryFilter.FAVORITES -> stringResource(R.string.category_favorites)
+        category == LibraryCategoryFilter.MOST_PLAYED -> stringResource(R.string.category_most_played)
         else -> stringResource(R.string.section_recently_played)
     }
 
@@ -894,9 +1007,19 @@ private fun CategoryDetailView(
             .map { it.key to it.value }
     }
 
-    val displayTracks = remember(category, tracks, recentTracks, selectedFolder, allSongsFilter) {
+    val displayTracks = remember(
+        category,
+        tracks,
+        recentTracks,
+        favoriteTracks,
+        mostPlayedTracks,
+        selectedFolder,
+        allSongsFilter,
+    ) {
         when (category) {
             LibraryCategoryFilter.RECENTLY_PLAYED -> recentTracks
+            LibraryCategoryFilter.FAVORITES -> favoriteTracks
+            LibraryCategoryFilter.MOST_PLAYED -> mostPlayedTracks
             LibraryCategoryFilter.ARTISTS -> tracks.sortedBy { it.artist }
             LibraryCategoryFilter.ALBUMS -> tracks.sortedBy { it.album }
             LibraryCategoryFilter.GENRES -> tracks.sortedBy { it.genre }
@@ -1054,19 +1177,122 @@ private fun CategoryDetailView(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomContentPadding),
             ) {
-                itemsIndexed(displayTracks, key = { _, t -> t.id }) { idx, track ->
-                    TrackRowItem(
-                        track = track,
-                        isCurrent = track.id == currentTrackId,
-                        isPlaying = isPlaying && track.id == currentTrackId,
-                        playlists = playlists,
-                        onClick = { onPlayTrack(track, displayTracks) },
-                        onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
-                        onEditTrack = { onEditTrack(track) },
-                        showDivider = idx < displayTracks.lastIndex,
-                    )
+                if (category == LibraryCategoryFilter.MOST_PLAYED) {
+                    item {
+                        ListeningStatsSummaryCard(
+                            summary = listeningSummary,
+                            favoriteCount = favoriteTracks.size,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                if (displayTracks.isEmpty()) {
+                    item {
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentPadding = PaddingValues(18.dp),
+                        ) {
+                            Text(
+                                text = when (category) {
+                                    LibraryCategoryFilter.FAVORITES -> stringResource(R.string.empty_favorites_title)
+                                    LibraryCategoryFilter.MOST_PLAYED -> stringResource(R.string.empty_stats_title)
+                                    else -> stringResource(R.string.empty_library_title)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(displayTracks, key = { _, t -> t.id }) { idx, track ->
+                        TrackRowItem(
+                            track = track,
+                            isCurrent = track.id == currentTrackId,
+                            isPlaying = isPlaying && track.id == currentTrackId,
+                            playlists = playlists,
+                            isFavorite = track.id in favoriteTrackIds,
+                            playCount = trackPlayCounts[track.id] ?: 0,
+                            onClick = { onPlayTrack(track, displayTracks) },
+                            onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
+                            onEditTrack = { onEditTrack(track) },
+                            onToggleFavorite = { onToggleFavorite(track.id) },
+                            onPlayNext = { onPlayNext(track) },
+                            onAddToQueue = { onAddToQueue(track) },
+                            showDivider = idx < displayTracks.lastIndex,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ListeningStatsSummaryCard(
+    summary: ListeningSummaryRow,
+    favoriteCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val totalMinutes = (summary.totalListenMs / 60_000L).toInt()
+    val hours = totalMinutes / 60
+    val mins = totalMinutes % 60
+    val listenText = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            StatsMetricColumn(
+                label = stringResource(R.string.stats_total_plays),
+                value = summary.totalPlays.toString(),
+                modifier = Modifier.weight(1f),
+            )
+            StatsMetricColumn(
+                label = stringResource(R.string.stats_listen_time),
+                value = listenText,
+                modifier = Modifier.weight(1f),
+            )
+            StatsMetricColumn(
+                label = stringResource(R.string.category_favorites),
+                value = favoriteCount.toString(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsMetricColumn(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = cs.primary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

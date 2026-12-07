@@ -19,8 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BlurLinear
 import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
@@ -30,6 +35,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,12 +100,19 @@ fun SettingsScreen(
     onToggleAutoUpdate: (Boolean) -> Unit,
     onToggleBetaUpdates: (Boolean) -> Unit,
     onRequestUnknownSourcesPermission: () -> Unit,
+    onSetCrossfadeSeconds: (Int) -> Unit = {},
+    onToggleGapless: (Boolean) -> Unit = {},
+    onToggleReplayGain: (Boolean) -> Unit = {},
+    onToggleWaveformSeekbar: (Boolean) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     var showQualityDialog by remember { mutableStateOf(false) }
     var showRepeatDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showCrossfadeDialog by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         SpatialBackdrop()
@@ -212,10 +225,19 @@ fun SettingsScreen(
                                 .testTag("settings_brightness_slider"),
                         )
                     }
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.GraphicEq,
+                        title = stringResource(R.string.settings_waveform_title),
+                        subtitle = stringResource(R.string.settings_waveform_sub),
+                        checked = settings.waveformSeekbarEnabled,
+                        onCheckedChange = onToggleWaveformSeekbar,
+                        modifier = Modifier.testTag("settings_waveform_row"),
+                    )
                 }
             }
 
-            // Audio Engine / Equalizer
+            // Audio Engine / Equalizer & Audiophile Playback
             item {
                 SettingsGroup(title = stringResource(R.string.settings_section_audio)) {
                     SettingsNavigationRow(
@@ -224,6 +246,58 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_open_equalizer_sub),
                         onClick = onOpenEqualizer,
                         modifier = Modifier.testTag("settings_equalizer_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.BlurLinear,
+                        title = stringResource(R.string.settings_crossfade_title),
+                        subtitle = stringResource(R.string.settings_crossfade_sub),
+                        trailingValue = if (settings.crossfadeSeconds <= 0) {
+                            stringResource(R.string.settings_off)
+                        } else {
+                            stringResource(R.string.settings_seconds_format, settings.crossfadeSeconds)
+                        },
+                        onClick = { showCrossfadeDialog = true },
+                        modifier = Modifier.testTag("settings_crossfade_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.AllInclusive,
+                        title = stringResource(R.string.settings_gapless_title),
+                        subtitle = stringResource(R.string.settings_gapless_sub),
+                        checked = settings.gaplessEnabled,
+                        onCheckedChange = onToggleGapless,
+                        modifier = Modifier.testTag("settings_gapless_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Tune,
+                        title = stringResource(R.string.settings_replay_gain_title),
+                        subtitle = stringResource(R.string.settings_replay_gain_sub),
+                        checked = settings.replayGainEnabled,
+                        onCheckedChange = onToggleReplayGain,
+                        modifier = Modifier.testTag("settings_replay_gain_row"),
+                    )
+                }
+            }
+
+            // Backup & Restore
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_backup)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Backup,
+                        title = stringResource(R.string.settings_backup_export),
+                        subtitle = stringResource(R.string.settings_backup_export_sub),
+                        onClick = onExportBackup,
+                        modifier = Modifier.testTag("settings_export_backup_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Download,
+                        title = stringResource(R.string.settings_backup_import),
+                        subtitle = stringResource(R.string.settings_backup_import_sub),
+                        onClick = onImportBackup,
+                        modifier = Modifier.testTag("settings_import_backup_row"),
                     )
                 }
             }
@@ -425,6 +499,25 @@ fun SettingsScreen(
                 onSelectTheme(it)
             },
             onDismiss = { showThemeDialog = false },
+        )
+    }
+
+    if (showCrossfadeDialog) {
+        OptionChooserDialog(
+            title = stringResource(R.string.settings_crossfade_title),
+            options = listOf(0, 2, 4, 6, 8, 10).map { sec ->
+                sec to if (sec == 0) {
+                    stringResource(R.string.settings_off)
+                } else {
+                    stringResource(R.string.settings_seconds_format, sec)
+                }
+            },
+            selected = settings.crossfadeSeconds,
+            onSelect = {
+                showCrossfadeDialog = false
+                onSetCrossfadeSeconds(it)
+            },
+            onDismiss = { showCrossfadeDialog = false },
         )
     }
 }

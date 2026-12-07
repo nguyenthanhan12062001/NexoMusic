@@ -49,6 +49,7 @@ class NexoPlaybackService : MediaSessionService() {
         const val CMD_GET_EQ_CAPABILITIES = "nexo.cmd.GET_EQ_CAPABILITIES"
         const val CMD_SET_SLEEP_TIMER = "nexo.cmd.SET_SLEEP_TIMER"
         const val CMD_CANCEL_SLEEP_TIMER = "nexo.cmd.CANCEL_SLEEP_TIMER"
+        const val CMD_SET_AUDIO_TRANSITIONS = "nexo.cmd.SET_AUDIO_TRANSITIONS"
         const val KEY_EQ_ENABLED = "eq_enabled"
         const val KEY_EQ_BANDS = "eq_bands"
         const val KEY_EQ_PRESET_ID = "eq_preset_id"
@@ -73,6 +74,9 @@ class NexoPlaybackService : MediaSessionService() {
         const val KEY_SLEEP_END_OF_TRACK = "nexo_sleep_end_of_track"
         const val KEY_SLEEP_FADE_OUT = "nexo_sleep_fade_out"
         const val KEY_SLEEP_REMAINING_MS = "nexo_sleep_remaining_ms"
+        const val KEY_CROSSFADE_SECONDS = "nexo_crossfade_seconds"
+        const val KEY_GAPLESS_ENABLED = "nexo_gapless_enabled"
+        const val KEY_REPLAY_GAIN_ENABLED = "nexo_replay_gain_enabled"
 
         private const val PREVIOUS_RESTART_THRESHOLD_MS = 3500L
         private const val SLEEP_FADE_WINDOW_MS = 10_000L
@@ -82,20 +86,30 @@ class NexoPlaybackService : MediaSessionService() {
     private lateinit var repository: NexoRepository
     private lateinit var balanceProcessor: BalanceAudioProcessor
     private lateinit var effectsManager: NexoAudioEffectsManager
+    private lateinit var normalizationManager: AudioNormalizationManager
     private lateinit var bitmapLoader: NexoBitmapLoader
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var snapshotJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var crossfadeJob: Job? = null
+    private var fadeInJob: Job? = null
+    private var normalizationJob: Job? = null
     private var sleepEndElapsedMs: Long = 0L
     private var sleepEndOfTrack: Boolean = false
     private var sleepFadeOut: Boolean = true
+    private var crossfadeSeconds: Int = 0
+    private var gaplessEnabled: Boolean = true
+    private var replayGainEnabled: Boolean = false
+    private var lastListenTickElapsedMs: Long = 0L
+    private var activeCrossfadeMediaId: String? = null
 
     override fun onCreate() {
         super.onCreate()
         repository = NexoRepository(applicationContext)
         balanceProcessor = BalanceAudioProcessor()
         effectsManager = NexoAudioEffectsManager(balanceProcessor)
+        normalizationManager = AudioNormalizationManager(applicationContext)
         bitmapLoader = NexoBitmapLoader(applicationContext)
 
         val renderersFactory = object : DefaultRenderersFactory(this) {
@@ -142,47 +156,77 @@ class NexoPlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 effectsManager.attachToSession(audioSessionId)
+                normalizationManager.attachToSession(audioSessionId)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     effectsManager.attachToSession(player.audioSessionId)
+                    normalizationManager.attachToSession(player.audioSessionId)
+                    lastListenTickElapsedMs = android.os.SystemClock.elapsedRealtime()
                     startSnapshotLoop()
+                    startCrossfadeMonitor(player)
                 } else {
+                    flushListenDuration(player)
                     snapshotJob?.cancel()
+                    crossfadeJob?.cancel()
                     saveCurrentSnapshot(player)
                 }
+                syncHomeWidget(player)
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                flushListenDuration(player)
+                lastListenTickElapsedMs = if (player.isPlaying) {
+                    android.os.SystemClock.elapsedRealtime()
+                } else 0L
                 effectsManager.attachToSession(player.audioSessionId)
+                normalizationManager.attachToSession(player.audioSessionId)
                 if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     player.pause()
-                    player.volume = 1f
+                    player.volume = normalizationManager.getCurrentVolumeScale()
                     clearSleepTimer(player)
+                } else if (!gaplessEnabled && crossfadeSeconds == 0 &&
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                    player.isPlaying
+                ) {
+                    serviceScope.launch {
+                        player.pause()
+                        delay(260L)
+                        player.play()
+                    }
                 }
+                activeCrossfadeMediaId = null
+                refreshTrackNormalization(player, mediaItem)
                 mediaItem?.mediaId?.let { id ->
                     serviceScope.launch(Dispatchers.IO) {
                         repository.recordRecentlyPlayed(id)
                     }
                 }
                 saveCurrentSnapshot(player)
+                syncHomeWidget(player)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (sleepEndOfTrack && playbackState == Player.STATE_ENDED) {
                     player.pause()
-                    player.volume = 1f
+                    player.volume = normalizationManager.getCurrentVolumeScale()
                     clearSleepTimer(player)
                 }
             }
         })
 
         effectsManager.attachToSession(player.audioSessionId)
+        normalizationManager.attachToSession(player.audioSessionId)
 
         serviceScope.launch {
             val savedEq = repository.equalizerFlow.first()
             effectsManager.applyState(savedEq)
+            val savedSettings = repository.settingsFlow.first()
+            crossfadeSeconds = savedSettings.crossfadeSeconds.coerceIn(0, 10)
+            gaplessEnabled = savedSettings.gaplessEnabled
+            replayGainEnabled = savedSettings.replayGainEnabled
+            refreshTrackNormalization(player, player.currentMediaItem)
         }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
@@ -210,6 +254,7 @@ class NexoPlaybackService : MediaSessionService() {
                         .add(SessionCommand(CMD_GET_EQ_CAPABILITIES, Bundle.EMPTY))
                         .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                         .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_SET_AUDIO_TRANSITIONS, Bundle.EMPTY))
                 }
 
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -278,10 +323,23 @@ class NexoPlaybackService : MediaSessionService() {
                         )
                     }
 
+                    CMD_SET_AUDIO_TRANSITIONS -> {
+                        crossfadeSeconds = args.getInt(KEY_CROSSFADE_SECONDS, crossfadeSeconds).coerceIn(0, 10)
+                        gaplessEnabled = args.getBoolean(KEY_GAPLESS_ENABLED, gaplessEnabled)
+                        replayGainEnabled = args.getBoolean(KEY_REPLAY_GAIN_ENABLED, replayGainEnabled)
+                        refreshTrackNormalization(player, player.currentMediaItem)
+                        if (player.isPlaying) {
+                            startCrossfadeMonitor(player)
+                        }
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+
                     CMD_STOP_SERVICE -> {
                         clearSleepTimer(player)
+                        flushListenDuration(player)
                         saveCurrentSnapshot(player)
                         player.stop()
+                        syncHomeWidget(player)
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -381,12 +439,126 @@ class NexoPlaybackService : MediaSessionService() {
         mediaSession?.setSessionExtras(buildSleepTimerBundle())
     }
 
+    private fun refreshTrackNormalization(player: ExoPlayer, mediaItem: MediaItem?) {
+        normalizationJob?.cancel()
+        val uriStr = mediaItem?.mediaMetadata?.extras?.getString(KEY_AUDIO_URI)
+            ?: mediaItem?.localConfiguration?.uri?.toString()
+        if (!replayGainEnabled || uriStr.isNullOrBlank()) {
+            val scale = normalizationManager.apply(enabled = false, replayGainDb = null)
+            if (sleepTimerJob == null && activeCrossfadeMediaId == null) {
+                player.volume = scale
+            }
+            return
+        }
+        normalizationJob = serviceScope.launch {
+            val gainDb = normalizationManager.inspectTrackReplayGainDb(uriStr)
+            val scale = normalizationManager.apply(enabled = true, replayGainDb = gainDb)
+            if (sleepTimerJob == null && activeCrossfadeMediaId == null) {
+                player.volume = scale
+            }
+        }
+    }
+
+    private fun startCrossfadeMonitor(player: ExoPlayer) {
+        crossfadeJob?.cancel()
+        if (crossfadeSeconds <= 0) {
+            if (sleepTimerJob == null) {
+                player.volume = normalizationManager.getCurrentVolumeScale()
+            }
+            return
+        }
+        crossfadeJob = serviceScope.launch {
+            while (isActive && player.isPlaying) {
+                val cfMs = crossfadeSeconds * 1000L
+                val dur = player.duration
+                val pos = player.currentPosition
+                val remaining = dur - pos
+                val baseVol = normalizationManager.getCurrentVolumeScale()
+                val sleepFading = sleepEndOfTrack || (sleepEndElapsedMs > 0L &&
+                    (sleepEndElapsedMs - android.os.SystemClock.elapsedRealtime()) <= SLEEP_FADE_WINDOW_MS)
+                val currentId = player.currentMediaItem?.mediaId
+
+                if (!sleepFading && cfMs > 0L && dur > cfMs * 2L &&
+                    player.hasNextMediaItem() && remaining in 1L..cfMs
+                ) {
+                    activeCrossfadeMediaId = currentId
+                    val progress = (remaining.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1f)
+                    player.volume = baseVol * progress
+                    if (remaining <= 450L) {
+                        player.seekToNextMediaItem()
+                        runIncomingFade(player, minOf(cfMs / 2L, 1800L))
+                    }
+                    delay(120L)
+                } else {
+                    if (activeCrossfadeMediaId != null && activeCrossfadeMediaId == currentId) {
+                        activeCrossfadeMediaId = null
+                    }
+                    if (!sleepFading && fadeInJob?.isActive != true) {
+                        player.volume = baseVol
+                    }
+                    delay(350L)
+                }
+            }
+        }
+    }
+
+    private fun runIncomingFade(player: ExoPlayer, fadeDurationMs: Long) {
+        fadeInJob?.cancel()
+        fadeInJob = serviceScope.launch {
+            val steps = 8
+            val stepDelay = (fadeDurationMs / steps).coerceAtLeast(40L)
+            for (s in 1..steps) {
+                if (!player.isPlaying) break
+                val baseVol = normalizationManager.getCurrentVolumeScale()
+                val frac = (0.22f + 0.78f * (s.toFloat() / steps)).coerceIn(0f, 1f)
+                player.volume = baseVol * frac
+                delay(stepDelay)
+            }
+            player.volume = normalizationManager.getCurrentVolumeScale()
+        }
+    }
+
+    private fun flushListenDuration(player: Player) {
+        val prevElapsed = lastListenTickElapsedMs
+        val now = android.os.SystemClock.elapsedRealtime()
+        lastListenTickElapsedMs = if (player.isPlaying) now else 0L
+        if (prevElapsed <= 0L) return
+        val deltaMs = (now - prevElapsed).coerceIn(0L, 30_000L)
+        val trackId = player.currentMediaItem?.mediaId
+        if (!trackId.isNullOrBlank() && deltaMs > 200L) {
+            serviceScope.launch(Dispatchers.IO) {
+                repository.addListenDuration(trackId, deltaMs)
+            }
+        }
+    }
+
+    private fun syncHomeWidget(player: Player) {
+        val item = player.currentMediaItem
+        val meta = item?.mediaMetadata
+        val title = meta?.title?.toString()
+        val artist = meta?.artist?.toString()
+        val artUri = meta?.artworkUri?.toString()
+        val fallbackRes = meta?.extras?.getInt(KEY_FALLBACK_ART_RES, R.drawable.img_album_cat_headphones)
+            ?: R.drawable.img_album_cat_headphones
+        com.example.widget.NexoMusicWidgetProvider.requestWidgetUpdate(
+            context = applicationContext,
+            title = title,
+            artist = artist,
+            isPlaying = player.isPlaying,
+            artworkUri = artUri,
+            fallbackResId = fallbackRes,
+        )
+    }
+
     private fun startSnapshotLoop() {
         snapshotJob?.cancel()
         snapshotJob = serviceScope.launch {
             while (isActive) {
                 delay(4000L)
-                exoPlayer?.let { saveCurrentSnapshot(it) }
+                exoPlayer?.let {
+                    flushListenDuration(it)
+                    saveCurrentSnapshot(it)
+                }
             }
         }
     }
@@ -416,7 +588,14 @@ class NexoPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         sleepTimerJob?.cancel()
         snapshotJob?.cancel()
-        exoPlayer?.let { saveCurrentSnapshot(it) }
+        crossfadeJob?.cancel()
+        fadeInJob?.cancel()
+        normalizationJob?.cancel()
+        exoPlayer?.let {
+            flushListenDuration(it)
+            saveCurrentSnapshot(it)
+        }
+        normalizationManager.release()
         effectsManager.release()
         bitmapLoader.release()
         mediaSession?.run {

@@ -4,8 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.example.data.backup.BackupRestoreSummary
+import com.example.data.backup.NexoBackupManager
 import com.example.data.local.CustomEqPresetEntity
 import com.example.data.local.DiscoveryFeature
+import com.example.data.local.FavoriteTrackEntity
+import com.example.data.local.ListeningSummaryRow
 import com.example.data.local.NexoDatabase
 import com.example.data.local.OnboardingDiscoveryState
 import com.example.data.local.PlaybackSnapshot
@@ -13,7 +17,9 @@ import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.RecentlyPlayedEntity
+import com.example.data.local.TrackLyricsEntity
 import com.example.data.local.TrackMetadataOverrideEntity
+import com.example.data.local.TrackPlayStatsEntity
 import com.example.data.local.UserSettingsData
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AudioFormats
@@ -42,6 +48,7 @@ class NexoRepository(context: Context) {
     private val db = NexoDatabase.getInstance(appContext)
     private val prefs = PreferencesRepository(appContext)
     private val libraryRepo = MusicLibraryRepository(appContext)
+    private val backupManager = NexoBackupManager(appContext, db)
 
     private val deviceTracksFlow = MutableStateFlow<List<Track>>(emptyList())
     private val externalSessionTracksFlow = MutableStateFlow<List<Track>>(emptyList())
@@ -49,6 +56,9 @@ class NexoRepository(context: Context) {
     val settingsFlow: Flow<UserSettingsData> = prefs.settingsFlow
     val equalizerFlow: Flow<EqualizerState> = prefs.equalizerFlow
     val onboardingDiscoveryFlow: Flow<OnboardingDiscoveryState> = prefs.onboardingDiscoveryFlow
+    val favoriteTrackIdsFlow: Flow<List<String>> = db.favoriteTrackDao().observeFavoriteIds()
+    val trackPlayStatsFlow: Flow<List<TrackPlayStatsEntity>> = db.trackPlayStatsDao().observeStats()
+    val listeningSummaryFlow: Flow<ListeningSummaryRow> = db.trackPlayStatsDao().observeSummary()
 
     val allTracksFlow: Flow<List<Track>> = combine(
         deviceTracksFlow,
@@ -255,8 +265,63 @@ class NexoRepository(context: Context) {
     }
 
     suspend fun recordRecentlyPlayed(trackId: String) {
-        db.recentlyPlayedDao().recordPlayed(RecentlyPlayedEntity(trackId, System.currentTimeMillis()))
+        val now = System.currentTimeMillis()
+        db.recentlyPlayedDao().recordPlayed(RecentlyPlayedEntity(trackId, now))
+        val existing = db.trackPlayStatsDao().getById(trackId)
+        db.trackPlayStatsDao().upsert(
+            TrackPlayStatsEntity(
+                trackId = trackId,
+                playCount = (existing?.playCount ?: 0) + 1,
+                totalListenMs = existing?.totalListenMs ?: 0L,
+                lastPlayedAt = now,
+            )
+        )
     }
+
+    suspend fun addListenDuration(trackId: String, deltaMs: Long) {
+        if (trackId.isBlank() || deltaMs <= 0L) return
+        val now = System.currentTimeMillis()
+        val existing = db.trackPlayStatsDao().getById(trackId)
+        db.trackPlayStatsDao().upsert(
+            TrackPlayStatsEntity(
+                trackId = trackId,
+                playCount = existing?.playCount ?: 1,
+                totalListenMs = (existing?.totalListenMs ?: 0L) + deltaMs,
+                lastPlayedAt = now,
+            )
+        )
+    }
+
+    suspend fun toggleFavorite(trackId: String): Boolean {
+        val dao = db.favoriteTrackDao()
+        return if (dao.isFavorite(trackId)) {
+            dao.removeFavorite(trackId)
+            false
+        } else {
+            dao.addFavorite(FavoriteTrackEntity(trackId = trackId))
+            true
+        }
+    }
+
+    fun observeSavedLyrics(trackId: String): Flow<TrackLyricsEntity?> =
+        db.trackLyricsDao().observeLyrics(trackId)
+
+    suspend fun getSavedLyrics(trackId: String): String? =
+        db.trackLyricsDao().getLyrics(trackId)?.rawLrc
+
+    suspend fun saveCustomLyrics(trackId: String, rawLrc: String) {
+        db.trackLyricsDao().upsertLyrics(TrackLyricsEntity(trackId = trackId, rawLrc = rawLrc))
+    }
+
+    suspend fun clearCustomLyrics(trackId: String) {
+        db.trackLyricsDao().deleteLyrics(trackId)
+    }
+
+    suspend fun exportBackup(uri: Uri, tracks: List<Track>): Result<BackupRestoreSummary> =
+        backupManager.exportToUri(uri, tracks)
+
+    suspend fun importBackup(uri: Uri, tracks: List<Track>): Result<BackupRestoreSummary> =
+        backupManager.importFromUri(uri, tracks)
 
     suspend fun createPlaylist(name: String, artworkType: PlaylistArtworkType): Long {
         return db.playlistDao().insertPlaylist(
@@ -323,6 +388,10 @@ class NexoRepository(context: Context) {
     suspend fun setAutoUpdateEnabled(enabled: Boolean) = prefs.setAutoUpdateEnabled(enabled)
     suspend fun setIncludeBetaUpdates(enabled: Boolean) = prefs.setIncludeBetaUpdates(enabled)
     suspend fun setSkippedUpdateTag(tag: String) = prefs.setSkippedUpdateTag(tag)
+    suspend fun setCrossfadeSeconds(seconds: Int) = prefs.setCrossfadeSeconds(seconds)
+    suspend fun setGaplessEnabled(enabled: Boolean) = prefs.setGaplessEnabled(enabled)
+    suspend fun setReplayGainEnabled(enabled: Boolean) = prefs.setReplayGainEnabled(enabled)
+    suspend fun setWaveformSeekbarEnabled(enabled: Boolean) = prefs.setWaveformSeekbarEnabled(enabled)
     suspend fun saveEqualizerState(state: EqualizerState) = prefs.saveEqualizerState(state)
     suspend fun getPlaybackSnapshot(): PlaybackSnapshot = prefs.getPlaybackSnapshot()
     suspend fun savePlaybackSnapshot(trackId: String?, positionMs: Long, queueIds: List<String>) =

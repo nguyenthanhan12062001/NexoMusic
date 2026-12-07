@@ -15,8 +15,11 @@ import com.example.data.model.resolveTrackFallbackArtworkRes
 import com.example.display.AdaptiveRefreshRatePolicy
 import com.example.display.DisplayModeCandidate
 import com.example.localization.LanguageManager
+import com.example.lyrics.LrcParser
 import com.example.player.NexoWavExtractor
 import com.example.player.PlaybackUiState
+import com.example.player.ReplayGainParser
+import com.example.player.WaveformFallback
 import com.example.ui.components.formatSpeedLabel
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.components.shouldTriggerSplashExit
@@ -581,6 +584,63 @@ class ExampleUnitTest {
         )
         val selected = GitHubReleaseParser.selectBestApkAsset(assets)
         assertEquals("nexo-music-v1.1.9-release.apk", selected?.name)
+    }
+
+    @Test
+    fun `lrc parser parses synced multi-tag timestamps offset and plain text fallback`() {
+        val rawSynced = """
+            [ar:Nexo Artist]
+            [offset:500]
+            [00:05.00]First line
+            [00:12.250][00:40.00]Chorus line
+        """.trimIndent()
+        val parsed = LrcParser.parse(rawSynced, sourceLabel = ".lrc")!!
+        assertTrue(parsed.isSynced)
+        assertEquals(3, parsed.lines.size)
+        assertEquals(5_500L, parsed.lines[0].timestampMs)
+        assertEquals("First line", parsed.lines[0].text)
+        assertEquals(12_750L, parsed.lines[1].timestampMs)
+        assertEquals("Chorus line", parsed.lines[1].text)
+        assertEquals(40_500L, parsed.lines[2].timestampMs)
+
+        assertEquals(-1, LrcParser.findActiveLineIndex(parsed.lines, 1_000L))
+        assertEquals(0, LrcParser.findActiveLineIndex(parsed.lines, 5_500L))
+        assertEquals(1, LrcParser.findActiveLineIndex(parsed.lines, 20_000L))
+        assertEquals(2, LrcParser.findActiveLineIndex(parsed.lines, 45_000L))
+
+        val plain = LrcParser.parse("Verse one\nVerse two", sourceLabel = "Saved")!!
+        assertFalse(plain.isSynced)
+        assertEquals(2, plain.lines.size)
+        assertEquals(-1, LrcParser.findActiveLineIndex(plain.lines, 5_000L))
+    }
+
+    @Test
+    fun `replay gain parser clamps values and computes attenuation or loudness boost`() {
+        assertEquals(-6.42f, ReplayGainParser.parseReplayGainDb("-6.42 dB")!!, 0.001f)
+        assertEquals(2.5f, ReplayGainParser.parseReplayGainDb("+2.5 dB")!!, 0.001f)
+        assertEquals(-15f, ReplayGainParser.parseReplayGainDb("-40.0 dB")!!, 0.001f)
+        assertNull(ReplayGainParser.parseReplayGainDb("no-gain"))
+
+        val (offScale, offBoost) = ReplayGainParser.computeNormalizationParams(false, -6f)
+        assertEquals(1.0f, offScale, 0.001f)
+        assertEquals(0, offBoost)
+
+        val (negScale, negBoost) = ReplayGainParser.computeNormalizationParams(true, -6.0f)
+        assertTrue(negScale in 0.45f..0.55f)
+        assertEquals(0, negBoost)
+
+        val (posScale, posBoost) = ReplayGainParser.computeNormalizationParams(true, 3.0f)
+        assertEquals(1.0f, posScale, 0.001f)
+        assertEquals(300, posBoost)
+    }
+
+    @Test
+    fun `waveform fallback generates deterministic bounded bars`() {
+        val w1 = WaveformFallback.generate("track_alpha", 52)
+        val w2 = WaveformFallback.generate("track_alpha", 52)
+        assertEquals(52, w1.size)
+        assertTrue(w1.contentEquals(w2))
+        assertTrue(w1.all { it in 0.16f..0.94f })
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

@@ -38,6 +38,10 @@ data class UserSettingsData(
     val autoUpdateEnabled: Boolean = true,
     val includeBetaUpdates: Boolean = false,
     val skippedUpdateTag: String = "",
+    val crossfadeSeconds: Int = 0,
+    val gaplessEnabled: Boolean = true,
+    val replayGainEnabled: Boolean = false,
+    val waveformSeekbarEnabled: Boolean = true,
 )
 
 @Immutable
@@ -80,6 +84,10 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
         val INCLUDE_BETA_UPDATES = booleanPreferencesKey("include_beta_updates")
         val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
+        val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
+        val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
+        val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
+        val WAVEFORM_SEEKBAR_ENABLED = booleanPreferencesKey("waveform_seekbar_enabled")
 
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
@@ -118,6 +126,10 @@ class PreferencesRepository(private val context: Context) {
             autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
             includeBetaUpdates = prefs[Keys.INCLUDE_BETA_UPDATES] ?: false,
             skippedUpdateTag = prefs[Keys.SKIPPED_UPDATE_TAG] ?: "",
+            crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 10),
+            gaplessEnabled = prefs[Keys.GAPLESS_ENABLED] ?: true,
+            replayGainEnabled = prefs[Keys.REPLAY_GAIN_ENABLED] ?: false,
+            waveformSeekbarEnabled = prefs[Keys.WAVEFORM_SEEKBAR_ENABLED] ?: true,
         )
     }
 
@@ -217,6 +229,22 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSkippedUpdateTag(tag: String) {
         context.nexoDataStore.edit { it[Keys.SKIPPED_UPDATE_TAG] = tag }
+    }
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        context.nexoDataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 10) }
+    }
+
+    suspend fun setGaplessEnabled(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.GAPLESS_ENABLED] = enabled }
+    }
+
+    suspend fun setReplayGainEnabled(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.REPLAY_GAIN_ENABLED] = enabled }
+    }
+
+    suspend fun setWaveformSeekbarEnabled(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.WAVEFORM_SEEKBAR_ENABLED] = enabled }
     }
 
     suspend fun saveEqualizerState(state: EqualizerState) {

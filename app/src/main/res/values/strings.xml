@@ -259,4 +259,53 @@
     <string name="msg_update_no_internet">No internet connection. Connect to check for updates.</string>
     <string name="msg_update_installer_failed">Could not open installer automatically. Tap Install Now in Settings or update prompt.</string>
     <string name="msg_update_permission_granted_installing">Permission granted. Launching installer…</string>
+
+    <!-- Favorites, Stats & Queue Actions -->
+    <string name="category_favorites">Favorites</string>
+    <string name="category_most_played">Most Played</string>
+    <string name="empty_favorites_title">Tap the heart on any song to save it to Favorites.</string>
+    <string name="empty_stats_title">Play songs to start tracking your listening stats.</string>
+    <string name="stats_total_plays">Total Plays</string>
+    <string name="stats_listen_time">Listen Time</string>
+    <string name="action_toggle_favorite">Toggle favorite</string>
+    <string name="action_play_next">Play next</string>
+    <string name="action_add_to_queue">Add to queue</string>
+    <string name="msg_playing_next">Playing \"%1$s\" next</string>
+    <string name="msg_added_to_queue">Added \"%1$s\" to queue</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
+
+    <!-- Synced Lyrics -->
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_synced_badge">SYNCED</string>
+    <string name="lyrics_plain_badge">TEXT</string>
+    <string name="lyrics_import_lrc">Import .lrc</string>
+    <string name="lyrics_paste_edit">Paste / Edit</string>
+    <string name="lyrics_empty_title">No lyrics found yet</string>
+    <string name="lyrics_empty_subtitle">Load an .lrc file or paste synced lyrics to follow along.</string>
+    <string name="lyrics_paste_hint">[00:12.50] Paste lyrics or LRC lines here…</string>
+    <string name="msg_lyrics_saved">Lyrics saved</string>
+    <string name="msg_lyrics_cleared">Cleared saved lyrics</string>
+    <string name="msg_lyrics_import_failed">Could not read selected lyrics file.</string>
+
+    <!-- Audiophile Playback, Waveform & Backup -->
+    <string name="settings_waveform_title">Waveform Seekbar</string>
+    <string name="settings_waveform_sub">Show dynamic audio amplitude bars instead of a standard slider</string>
+    <string name="settings_crossfade_title">Crossfade</string>
+    <string name="settings_crossfade_sub">Smoothly fade between tracks</string>
+    <string name="settings_gapless_title">Gapless Playback</string>
+    <string name="settings_gapless_sub">Seamless transitions between consecutive songs</string>
+    <string name="settings_replay_gain_title">Volume Normalization</string>
+    <string name="settings_replay_gain_sub">Balance loudness across tracks using ReplayGain</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_seconds_format">%1$ds</string>
+    <string name="settings_section_backup">Backup &amp; Restore</string>
+    <string name="settings_backup_export">Export Backup (.json)</string>
+    <string name="settings_backup_export_sub">Save playlists, favorites, EQ presets, and custom lyrics</string>
+    <string name="settings_backup_import">Import Backup (.json)</string>
+    <string name="settings_backup_import_sub">Restore saved data from a Nexo Music JSON backup</string>
+    <string name="msg_backup_exported">Backup exported successfully</string>
+    <string name="msg_backup_imported">Restored %1$d playlists &amp; %2$d favorites</string>
+    <string name="msg_backup_failed">Could not process backup file.</string>
+    <string name="widget_description">Quick playback controls and current track info for Nexo Music</string>
 </resources>

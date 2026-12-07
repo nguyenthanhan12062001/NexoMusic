@@ -87,6 +87,10 @@ fun PlaylistScreen(
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onRemoveTrackFromPlaylist: (Long, String) -> Unit,
     onEditTrack: (Track) -> Unit = {},
+    favoriteTrackIds: Set<String> = emptySet(),
+    onToggleFavorite: (String) -> Unit = {},
+    onPlayNext: (Track) -> Unit = {},
+    onAddToQueue: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (selectedPlaylistId != null) {
@@ -118,6 +122,10 @@ fun PlaylistScreen(
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
                 onRemoveTrackFromPlaylist = { track -> onRemoveTrackFromPlaylist(activePlaylist.id, track.id) },
                 onEditTrack = onEditTrack,
+                favoriteTrackIds = favoriteTrackIds,
+                onToggleFavorite = onToggleFavorite,
+                onPlayNext = onPlayNext,
+                onAddToQueue = onAddToQueue,
             )
         } else {
             val playlistPairs = remember(playlists) { playlists.chunked(2) }
@@ -369,6 +377,10 @@ private fun PlaylistDetailView(
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onRemoveTrackFromPlaylist: (Track) -> Unit,
     onEditTrack: (Track) -> Unit,
+    favoriteTrackIds: Set<String>,
+    onToggleFavorite: (String) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddToQueue: (Track) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     var showAddSongPicker by remember { mutableStateOf(false) }
@@ -487,9 +499,13 @@ private fun PlaylistDetailView(
                         isCurrent = track.id == currentTrackId,
                         isPlaying = isPlaying && track.id == currentTrackId,
                         playlists = otherPlaylists,
+                        isFavorite = track.id in favoriteTrackIds,
                         onClick = { onPlayTrack(track, tracks) },
                         onAddToPlaylist = { target -> onAddTrackToPlaylist(target, track) },
                         onEditTrack = { onEditTrack(track) },
+                        onToggleFavorite = { onToggleFavorite(track.id) },
+                        onPlayNext = { onPlayNext(track) },
+                        onAddToQueue = { onAddToQueue(track) },
                         trailingRemoveAction = { onRemoveTrackFromPlaylist(track) },
                         showDivider = idx < tracks.lastIndex,
                     )

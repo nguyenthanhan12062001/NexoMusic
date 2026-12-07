@@ -8,6 +8,7 @@ import com.example.BuildConfig
 import com.example.NexoApplication
 import com.example.R
 import com.example.data.local.DiscoveryFeature
+import com.example.data.local.ListeningSummaryRow
 import com.example.data.local.OnboardingDiscoveryState
 import com.example.data.local.UserSettingsData
 import com.example.data.model.AppThemeMode
@@ -22,7 +23,11 @@ import com.example.data.model.ReverbPresetOption
 import com.example.data.model.Track
 import com.example.localization.AppLanguageOption
 import com.example.localization.LanguageManager
+import com.example.lyrics.LyricsLoader
+import com.example.lyrics.ParsedLyrics
 import com.example.player.PlaybackUiState
+import com.example.player.WaveformExtractor
+import com.example.player.WaveformFallback
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateUiState
 import com.example.update.GitHubReleaseUpdate
@@ -44,6 +49,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -54,14 +63,19 @@ enum class LibraryCategoryFilter {
     GENRES,
     FOLDERS,
     RECORDINGS,
+    FAVORITES,
+    MOST_PLAYED,
     RECENTLY_PLAYED,
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val nexoApp = application as NexoApplication
     private val repository = nexoApp.repository
     private val controller = nexoApp.playbackController
+    private val lyricsLoader = LyricsLoader(application)
+    private val waveformExtractor = WaveformExtractor(application)
     val updateManager = AppUpdateManager(application)
 
     private val _selectedCategory = MutableStateFlow<LibraryCategoryFilter?>(null)
@@ -162,6 +176,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         emptyList(),
     )
 
+    val favoriteTrackIds: StateFlow<Set<String>> = repository.favoriteTrackIdsFlow
+        .map { it.toSet() }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptySet(),
+        )
+
+    val favoriteTracks: StateFlow<List<Track>> = combine(
+        favoriteTrackIds,
+        allTracks,
+    ) { favIds, tracks ->
+        tracks.filter { it.id in favIds }
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
+    )
+
+    val trackPlayCounts: StateFlow<Map<String, Int>> = repository.trackPlayStatsFlow
+        .map { rows -> rows.associate { it.trackId to it.playCount } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val mostPlayedTracks: StateFlow<List<Track>> = combine(
+        repository.trackPlayStatsFlow,
+        allTracks,
+    ) { statsRows, tracks ->
+        val byId = tracks.associateBy { it.id }
+        statsRows.filter { it.playCount > 0 }.mapNotNull { byId[it.trackId] }
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
+    )
+
+    val listeningSummary: StateFlow<ListeningSummaryRow> = repository.listeningSummaryFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        ListeningSummaryRow(),
+    )
+
+    val currentLyrics: StateFlow<ParsedLyrics?> = playbackState
+        .map { it.currentTrack }
+        .distinctUntilChanged { a, b -> a?.id == b?.id && a?.uriString == b?.uriString }
+        .flatMapLatest { track ->
+            if (track == null) {
+                flowOf(null)
+            } else {
+                repository.observeSavedLyrics(track.id).mapLatest { saved ->
+                    lyricsLoader.resolveForTrack(track, saved?.rawLrc)
+                }
+            }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val currentWaveform: StateFlow<FloatArray> = playbackState
+        .map { it.currentTrack }
+        .distinctUntilChanged { a, b -> a?.id == b?.id && a?.uriString == b?.uriString }
+        .mapLatest { track ->
+            if (track == null) WaveformFallback.generate("nexo_default")
+            else waveformExtractor.extractWaveform(track)
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            WaveformFallback.generate("nexo_default"),
+        )
+
     private val _isAppReady = MutableStateFlow(false)
     val isAppReady: StateFlow<Boolean> = _isAppReady.asStateFlow()
 
@@ -184,6 +269,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settings.collect { s ->
                 controller.setAutoSkipOnError(s.autoSkipOnError)
+                if (_isAppReady.value) {
+                    controller.syncAudioTransitions(
+                        crossfadeSeconds = s.crossfadeSeconds,
+                        gaplessEnabled = s.gaplessEnabled,
+                        replayGainEnabled = s.replayGainEnabled,
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -286,6 +378,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repeat = settings.repeatOption,
         )
         controller.syncEqualizer(eqState)
+        controller.syncAudioTransitions(
+            crossfadeSeconds = settings.crossfadeSeconds,
+            gaplessEnabled = settings.gaplessEnabled,
+            replayGainEnabled = settings.replayGainEnabled,
+        )
     }
 
     fun scanDeviceLibrary() {
@@ -338,6 +435,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playFromQueueIndex(index: Int) = controller.playFromQueueIndex(index)
+    fun playNext(track: Track) {
+        controller.playNext(track)
+        _uiMessages.tryEmit(nexoApp.getString(R.string.msg_playing_next, track.title))
+    }
+    fun addToQueueEnd(track: Track) {
+        controller.addToQueueEnd(track)
+        _uiMessages.tryEmit(nexoApp.getString(R.string.msg_added_to_queue, track.title))
+    }
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) = controller.moveQueueItem(fromIndex, toIndex)
+    fun removeQueueItem(index: Int) = controller.removeQueueItem(index)
     fun togglePlayPause() = controller.togglePlayPause()
     fun skipNext() = controller.skipNext()
     fun skipPrevious() = controller.skipPreviousSmart()
@@ -350,6 +457,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         controller.setSleepTimer(minutes, endOfTrack, fadeOut)
     fun cancelSleepTimer() = controller.cancelSleepTimer()
     fun dismissPlaybackError() = controller.dismissPlaybackError()
+
+    fun toggleFavorite(trackId: String) {
+        viewModelScope.launch { repository.toggleFavorite(trackId) }
+    }
+
+    fun importLyricsUri(trackId: String, uri: Uri) {
+        viewModelScope.launch {
+            val text = lyricsLoader.readTextFromUri(uri)
+            if (text.isNullOrBlank()) {
+                _uiMessages.tryEmit(nexoApp.getString(R.string.msg_lyrics_import_failed))
+            } else {
+                repository.saveCustomLyrics(trackId, text)
+                _uiMessages.tryEmit(nexoApp.getString(R.string.msg_lyrics_saved))
+            }
+        }
+    }
+
+    fun saveCustomLyrics(trackId: String, rawText: String) {
+        viewModelScope.launch {
+            repository.saveCustomLyrics(trackId, rawText)
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_lyrics_saved))
+        }
+    }
+
+    fun clearCustomLyrics(trackId: String) {
+        viewModelScope.launch {
+            repository.clearCustomLyrics(trackId)
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_lyrics_cleared))
+        }
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        viewModelScope.launch { repository.setCrossfadeSeconds(seconds) }
+    }
+
+    fun setGaplessEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setGaplessEnabled(enabled) }
+    }
+
+    fun setReplayGainEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setReplayGainEnabled(enabled) }
+    }
+
+    fun setWaveformSeekbarEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setWaveformSeekbarEnabled(enabled) }
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val result = repository.exportBackup(uri, allTracks.value)
+            result.fold(
+                onSuccess = {
+                    _uiMessages.tryEmit(nexoApp.getString(R.string.msg_backup_exported))
+                },
+                onFailure = {
+                    _uiMessages.tryEmit(nexoApp.getString(R.string.msg_backup_failed))
+                },
+            )
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val result = repository.importBackup(uri, allTracks.value)
+            result.fold(
+                onSuccess = { summary ->
+                    _uiMessages.tryEmit(
+                        nexoApp.getString(
+                            R.string.msg_backup_imported,
+                            summary.playlistsRestored,
+                            summary.favoritesRestored,
+                        )
+                    )
+                },
+                onFailure = {
+                    _uiMessages.tryEmit(nexoApp.getString(R.string.msg_backup_failed))
+                },
+            )
+        }
+    }
 
     fun handleExternalAudioUri(uri: Uri) {
         if (_isAppReady.value) {

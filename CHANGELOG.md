@@ -2,6 +2,14 @@
 
 ## Stable Releases
 
+### [1.3.0] (versionCode: 23) — STABLE — 2026-12-07
+- Tag: `v1.3.0`
+- Added synced .lrc, embedded (ID3v2 USLT, Vorbis LYRICS, MP4), SAF-imported, and manually editable lyrics with interactive tap-to-seek karaoke view in Now Playing
+- Added one-tap Favorites, Most Played ranking, persistent play count/listen duration tracking, and Library Listening Stats summary card
+- Added audiophile playback transitions and loudness controls: configurable Crossfade (0-10s), Gapless playback toggle, and ReplayGain volume normalization
+- Added interactive Canvas Waveform SeekBar with PCM extraction and deterministic fallback, plus Play Next, Add to Queue, and Up Next queue reordering
+- Added Monochrome Spatial Home Screen Widget with live playback controls and Settings JSON Backup & Restore for playlists, favorites, custom EQ presets, lyrics, and metadata overrides
+
 ### [1.2.0] (versionCode: 21) — STABLE — 2026-12-07
 - Tag: `v1.2.0`
 - Redesigned entire interface in Monochrome Spatial & Dynamic Album Ambient style with Obsidian/Alabaster/Noir Rose palettes, hairline surfaces, and quick-play strip
