@@ -2,6 +2,12 @@
 
 ## Stable Releases
 
+### [1.2.0] (versionCode: 21) — STABLE — 2026-12-07
+- Tag: `v1.2.0`
+- Redesigned entire interface in Monochrome Spatial & Dynamic Album Ambient style with Obsidian/Alabaster/Noir Rose palettes, hairline surfaces, and quick-play strip
+- Added DynamicArtworkColor ambient HSL extractor for Now Playing backdrop and tinted MiniPlayer
+- Added GitHub Releases auto-updater: checks new releases automatically, downloads verified APKs with progress, requests unknown-sources install permission, and auto-launches installer with manual install fallback UI
+
 ### [1.1.8] (versionCode: 19) — STABLE — 2026-12-04
 - Tag: `v1.1.8`
 - Separated playbackPositionMs from PlaybackUiState and isolated position collection into tiny MiniPlayerProgressBar and NowPlayingSeekBarSection composables, cutting root and Now Playing recompositions during playback from 4Hz to 0Hz

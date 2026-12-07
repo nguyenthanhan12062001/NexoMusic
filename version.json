@@ -4,22 +4,34 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.8",
-    "versionCode": 19,
-    "tag": "v1.1.8",
-    "releaseDate": "2026-12-04",
+    "versionName": "1.2.0",
+    "versionCode": 21,
+    "tag": "v1.2.0",
+    "releaseDate": "2026-12-07",
     "status": "draft",
-    "releaseNotes": "Android Smoothness Performance Audit: isolated playback progress ticks from root UI recomposition, eliminated 4Hz Binder IPC polling and per-move DataStore disk writes, added size-bounded Coil caching with RGB_565 decoding, marked Compose models @Immutable, and offloaded flow transforms off the main thread."
+    "releaseNotes": "Monochrome Spatial & Dynamic Album Ambient UI redesign with GitHub Releases auto-update, automatic APK downloading, and guided unknown-sources install permission."
   },
   "beta": {
-    "versionName": "1.2.0-beta.9",
-    "versionCode": 20,
-    "tag": "v1.2.0-beta.9",
-    "releaseDate": "2026-12-04",
+    "versionName": "1.2.1-beta.1",
+    "versionCode": 22,
+    "tag": "v1.2.1-beta.1",
+    "releaseDate": "2026-12-07",
     "status": "draft",
-    "releaseNotes": "Beta baseline synced with v1.1.8 Android smoothness and responsiveness optimizations."
+    "releaseNotes": "Beta baseline synced with v1.2.0 Monochrome Spatial UI redesign and GitHub Releases auto-updater."
   },
   "history": [
+    {
+      "versionName": "1.2.0",
+      "versionCode": 21,
+      "channel": "stable",
+      "tag": "v1.2.0",
+      "releaseDate": "2026-12-07",
+      "notes": [
+        "Redesigned entire interface in Monochrome Spatial & Dynamic Album Ambient style with Obsidian/Alabaster/Noir Rose palettes, hairline surfaces, and quick-play strip",
+        "Added DynamicArtworkColor ambient HSL extractor for Now Playing backdrop and tinted MiniPlayer",
+        "Added GitHub Releases auto-updater: checks new releases automatically, downloads verified APKs with progress, requests unknown-sources install permission, and auto-launches installer with manual install fallback UI"
+      ]
+    },
     {
       "versionName": "1.1.8",
       "versionCode": 19,
