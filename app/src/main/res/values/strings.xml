@@ -214,4 +214,49 @@
     <string name="editor_reset_default">Reset original</string>
     <string name="msg_track_metadata_saved">Updated track details</string>
     <string name="msg_track_metadata_reset">Restored original track details</string>
+
+    <!-- App Updates & Auto-Installer -->
+    <string name="settings_section_updates">App Updates</string>
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="settings_auto_update">Auto-download &amp; install</string>
+    <string name="settings_auto_update_sub">Detect new GitHub releases and prompt installation automatically</string>
+    <string name="settings_beta_updates">Include Beta releases</string>
+    <string name="settings_beta_updates_sub">Receive early pre-release builds from GitHub</string>
+    <string name="settings_unknown_sources_title">Install unknown apps permission</string>
+    <string name="settings_unknown_sources_granted">Allowed for Nexo Music</string>
+    <string name="settings_unknown_sources_needed">Not allowed • Tap to grant</string>
+
+    <string name="update_status_current">Current: v%1$s</string>
+    <string name="update_status_checking">Checking GitHub Releases…</string>
+    <string name="update_status_up_to_date">Up to date (v%1$s)</string>
+    <string name="update_status_available">New version available: %1$s</string>
+    <string name="update_status_downloading">Downloading %1$s (%2$d%%)</string>
+    <string name="update_status_ready">Ready to install %1$s</string>
+    <string name="update_status_needs_permission">Permission required to install %1$s</string>
+    <string name="update_status_error">Update check failed</string>
+
+    <string name="update_dialog_title_available">Update Available</string>
+    <string name="update_dialog_title_downloading">Downloading Update</string>
+    <string name="update_dialog_title_ready">Update Ready to Install</string>
+    <string name="update_dialog_title_permission">Allow App Installation</string>
+    <string name="update_dialog_version_badge">%1$s • %2$s</string>
+    <string name="update_dialog_beta_tag">BETA</string>
+    <string name="update_dialog_notes_empty">Bug fixes, refinements, and performance improvements.</string>
+    <string name="update_dialog_permission_msg">Nexo Music %1$s is downloaded and ready. Android requires permission to install apps from unknown sources before installing this update.</string>
+    <string name="update_dialog_ready_msg">The update package has been verified. If the Android installer did not open automatically, tap Install Now below.</string>
+    <string name="update_dialog_downloading_progress">%1$s / %2$s (%3$d%%)</string>
+    <string name="update_action_download_install">Download &amp; Install</string>
+    <string name="update_action_install_now">Install Now</string>
+    <string name="update_action_grant_and_install">Allow &amp; Install</string>
+    <string name="update_action_later">Later</string>
+    <string name="update_action_skip_version">Skip this version</string>
+    <string name="update_action_open_releases">Open GitHub Releases</string>
+    <string name="update_action_retry">Retry</string>
+    <string name="update_banner_install_ready">Nexo Music %1$s is ready to install</string>
+    <string name="update_banner_tap_install">Tap to install update</string>
+    <string name="update_banner_tap_permission">Grant permission to finish installing %1$s</string>
+    <string name="msg_update_up_to_date">You are already on the latest version (v%1$s)</string>
+    <string name="msg_update_no_internet">No internet connection. Connect to check for updates.</string>
+    <string name="msg_update_installer_failed">Could not open installer automatically. Tap Install Now in Settings or update prompt.</string>
+    <string name="msg_update_permission_granted_installing">Permission granted. Launching installer…</string>
 </resources>

@@ -160,11 +160,7 @@ fun AnimatedSplashOverlay(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = exitAlpha.value }
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(cs.background, cs.surfaceContainerLow, cs.background)
-                )
-            )
+            .background(cs.background)
             // Prevent touch pass-through while Splash is active
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -175,14 +171,14 @@ fun AnimatedSplashOverlay(
         contentAlignment = Alignment.Center,
     ) {
         val minDim = min(maxWidth, maxHeight)
-        val logoSize = (minDim * 0.30f).coerceIn(108.dp, 148.dp)
+        val logoSize = (minDim * 0.28f).coerceIn(104.dp, 140.dp)
         val glowSize = logoSize * 1.95f
         val logoCorner = logoSize * 0.24f
 
         val glowPrimary = cs.primary
-        val glowAccent = cs.tertiary
+        val glowAccent = cs.secondary
 
-        // Ambient radial aura behind centered logo
+        // Subtle ambient radial aura behind centered logo
         Canvas(
             modifier = Modifier
                 .size(glowSize)
@@ -196,8 +192,8 @@ fun AnimatedSplashOverlay(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        glowPrimary.copy(alpha = 0.55f),
-                        glowAccent.copy(alpha = 0.22f),
+                        glowPrimary.copy(alpha = 0.28f),
+                        glowAccent.copy(alpha = 0.10f),
                         Color.Transparent,
                     )
                 ),
@@ -218,8 +214,8 @@ fun AnimatedSplashOverlay(
                 }
                 .clip(RoundedCornerShape(logoCorner))
                 .border(
-                    width = 1.dp,
-                    color = cs.secondary.copy(alpha = 0.28f),
+                    width = 0.75.dp,
+                    color = cs.outline,
                     shape = RoundedCornerShape(logoCorner),
                 ),
             contentAlignment = Alignment.Center,

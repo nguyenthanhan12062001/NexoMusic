@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,14 +32,13 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,13 +59,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,23 +71,14 @@ import com.example.R
 import com.example.data.model.Playlist
 import com.example.data.model.Track
 import com.example.ui.components.AlbumArtwork
-import com.example.ui.components.AppLogo
 import com.example.ui.components.GlassCard
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.MoreActionButton
 import com.example.ui.components.SearchActionButton
 import com.example.ui.components.SectionHeader
-import com.example.ui.components.ThemedPhotoBackdrop
+import com.example.ui.components.SpatialBackdrop
 import com.example.ui.components.formatDuration
-import com.example.ui.theme.CategoryBlueEnd
-import com.example.ui.theme.CategoryBlueStart
-import com.example.ui.theme.CategoryOrangeEnd
-import com.example.ui.theme.CategoryOrangeStart
-import com.example.ui.theme.CategoryPinkEnd
-import com.example.ui.theme.CategoryPinkStart
-import com.example.ui.theme.CategoryTealEnd
-import com.example.ui.theme.CategoryTealStart
 import com.example.ui.theme.LocalNexoIsDarkTheme
-import com.example.ui.theme.MidnightNavy
 import com.example.ui.theme.TextPrimaryWhite
 import com.example.ui.viewmodel.LibraryCategoryFilter
 
@@ -159,7 +144,7 @@ fun LibraryScreen(
     val cs = MaterialTheme.colorScheme
 
     Box(modifier = modifier.fillMaxSize()) {
-        ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
+        SpatialBackdrop()
 
         if (selectedCategory != null) {
             CategoryDetailView(
@@ -177,42 +162,48 @@ fun LibraryScreen(
             )
         } else {
             val counts = remember(tracks) { computeLibraryCounts(tracks) }
-            val previewTracks = remember(tracks) { tracks.take(10) }
+            val previewTracks = remember(tracks) { tracks.take(15) }
+            val resumeTrack = remember(recentTracks, tracks) {
+                recentTracks.firstOrNull() ?: tracks.firstOrNull()
+            }
 
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
                     top = 8.dp,
                     bottom = bottomContentPadding,
                 ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item {
                     LibraryHeader(
+                        trackCount = tracks.size,
                         onSearchClick = onOpenSearch,
                         onScanDevice = onScanDevice,
                         onImportAudio = onImportAudio,
                         onStopPlayback = onStopPlayback,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 
                 if (isScanning) {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Text(
                                 text = stringResource(R.string.scanning_music),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.secondary,
+                                color = cs.primary,
                             )
                             LinearProgressIndicator(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp)),
+                                    .height(3.dp)
+                                    .clip(CircleShape),
                                 color = cs.primary,
-                                trackColor = cs.surfaceVariant,
+                                trackColor = cs.surfaceContainerHigh,
                             )
                         }
                     }
@@ -221,8 +212,10 @@ fun LibraryScreen(
                 if (!hasAudioPermission) {
                     item {
                         GlassCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 16.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            cornerRadius = 14.dp,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         ) {
                             Row(
@@ -232,8 +225,8 @@ fun LibraryScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LibraryMusic,
                                     contentDescription = null,
-                                    tint = cs.tertiary,
-                                    modifier = Modifier.size(26.dp),
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(22.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.permission_audio_prompt),
@@ -244,6 +237,7 @@ fun LibraryScreen(
                                 Button(
                                     onClick = onRequestAudioPermission,
                                     colors = ButtonDefaults.buttonColors(containerColor = cs.primary),
+                                    shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("grant_audio_permission_btn"),
                                 ) {
@@ -258,85 +252,94 @@ fun LibraryScreen(
                     }
                 }
 
+                // Compact Quick Play / Shuffle Action Strip (replaces heavy vinyl banner)
                 item {
-                    PromotionalBanner(
-                        onClick = {
-                            tracks.firstOrNull()?.let { onPlayTrack(it, tracks) }
-                        }
+                    QuickPlayStrip(
+                        track = resumeTrack,
+                        trackCount = tracks.size,
+                        onPlayQuick = {
+                            val target = resumeTrack
+                            if (target != null) onPlayTrack(target, tracks)
+                        },
+                        onShuffleAll = {
+                            if (tracks.isNotEmpty()) {
+                                val shuffled = tracks.shuffled()
+                                onPlayTrack(shuffled.first(), shuffled)
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
 
+                // Balanced 2x3 Compact Bento Grid for Categories
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionHeader(
-                            title = stringResource(R.string.section_your_library),
-                            leadingIcon = Icons.Rounded.MusicNote,
-                            onSeeAll = { onOpenCategory(LibraryCategoryFilter.ALL_SONGS) },
-                        )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CategoryCard(
+                            BentoCategoryTile(
                                 title = stringResource(R.string.category_all_songs),
-                                countLabel = stringResource(R.string.count_songs_format, tracks.size),
+                                countLabel = tracks.size.toString(),
                                 icon = Icons.Rounded.Audiotrack,
-                                gradient = listOf(CategoryPinkStart, CategoryPinkEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.ALL_SONGS) },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("category_all_songs"),
                             )
-                            CategoryCard(
-                                title = stringResource(R.string.category_artists),
-                                countLabel = stringResource(R.string.count_items_format, counts.artistCount),
-                                icon = Icons.Rounded.Person,
-                                gradient = listOf(CategoryTealStart, CategoryTealEnd),
-                                onClick = { onOpenCategory(LibraryCategoryFilter.ARTISTS) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("category_artists"),
-                            )
-                            CategoryCard(
-                                title = stringResource(R.string.category_albums),
-                                countLabel = stringResource(R.string.count_items_format, counts.albumCount),
-                                icon = Icons.Rounded.Album,
-                                gradient = listOf(CategoryBlueStart, CategoryBlueEnd),
-                                onClick = { onOpenCategory(LibraryCategoryFilter.ALBUMS) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("category_albums"),
-                            )
-                            CategoryCard(
-                                title = stringResource(R.string.category_genres),
-                                countLabel = stringResource(R.string.count_items_format, counts.genreCount),
-                                icon = Icons.Rounded.Category,
-                                gradient = listOf(CategoryOrangeStart, CategoryOrangeEnd),
-                                onClick = { onOpenCategory(LibraryCategoryFilter.GENRES) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("category_genres"),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            CategoryCard(
+                            BentoCategoryTile(
                                 title = stringResource(R.string.category_folders),
-                                countLabel = stringResource(R.string.folder_count_format, counts.folderCount),
+                                countLabel = counts.folderCount.toString(),
                                 icon = Icons.Rounded.Folder,
-                                gradient = listOf(CategoryBlueStart, CategoryTealEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.FOLDERS) },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("category_folders"),
                             )
-                            CategoryCard(
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BentoCategoryTile(
+                                title = stringResource(R.string.category_albums),
+                                countLabel = counts.albumCount.toString(),
+                                icon = Icons.Rounded.Album,
+                                onClick = { onOpenCategory(LibraryCategoryFilter.ALBUMS) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_albums"),
+                            )
+                            BentoCategoryTile(
+                                title = stringResource(R.string.category_artists),
+                                countLabel = counts.artistCount.toString(),
+                                icon = Icons.Rounded.Person,
+                                onClick = { onOpenCategory(LibraryCategoryFilter.ARTISTS) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_artists"),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BentoCategoryTile(
+                                title = stringResource(R.string.category_genres),
+                                countLabel = counts.genreCount.toString(),
+                                icon = Icons.Rounded.Category,
+                                onClick = { onOpenCategory(LibraryCategoryFilter.GENRES) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("category_genres"),
+                            )
+                            BentoCategoryTile(
                                 title = stringResource(R.string.category_recordings),
-                                countLabel = stringResource(R.string.count_songs_format, counts.recordingCount),
+                                countLabel = counts.recordingCount.toString(),
                                 icon = Icons.Rounded.Mic,
-                                gradient = listOf(CategoryOrangeStart, CategoryPinkEnd),
                                 onClick = { onOpenCategory(LibraryCategoryFilter.RECORDINGS) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -346,22 +349,28 @@ fun LibraryScreen(
                     }
                 }
 
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionHeader(
-                            title = stringResource(R.string.section_recently_played),
-                            leadingIcon = Icons.Rounded.History,
-                            onSeeAll = { onOpenCategory(LibraryCategoryFilter.RECENTLY_PLAYED) },
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (recentTracks.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(recentTracks, key = { it.id }) { track ->
-                                RecentlyPlayedArtworkCard(
-                                    track = track,
-                                    isActive = track.id == currentTrackId,
-                                    onClick = { onPlayTrack(track, recentTracks) },
-                                )
+                            SectionHeader(
+                                title = stringResource(R.string.section_recently_played),
+                                onSeeAll = { onOpenCategory(LibraryCategoryFilter.RECENTLY_PLAYED) },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(recentTracks, key = { it.id }) { track ->
+                                    RecentlyPlayedArtworkCard(
+                                        track = track,
+                                        isActive = track.id == currentTrackId,
+                                        onClick = { onPlayTrack(track, recentTracks) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -370,15 +379,17 @@ fun LibraryScreen(
                 item {
                     SectionHeader(
                         title = stringResource(R.string.category_all_songs),
-                        leadingIcon = Icons.Rounded.Audiotrack,
                         onSeeAll = { onOpenCategory(LibraryCategoryFilter.ALL_SONGS) },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
                     )
                 }
 
                 if (tracks.isEmpty()) {
                     item {
                         GlassCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                             contentPadding = PaddingValues(18.dp),
                         ) {
                             Text(
@@ -395,7 +406,7 @@ fun LibraryScreen(
                         }
                     }
                 } else {
-                    itemsIndexed(previewTracks, key = { _, t -> t.id }) { _, track ->
+                    itemsIndexed(previewTracks, key = { _, t -> t.id }) { index, track ->
                         TrackRowItem(
                             track = track,
                             isCurrent = track.id == currentTrackId,
@@ -404,6 +415,7 @@ fun LibraryScreen(
                             onClick = { onPlayTrack(track, tracks) },
                             onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
                             onEditTrack = { onEditTrack(track) },
+                            showDivider = index < previewTracks.lastIndex,
                         )
                     }
                 }
@@ -414,33 +426,32 @@ fun LibraryScreen(
 
 @Composable
 private fun LibraryHeader(
+    trackCount: Int,
     onSearchClick: () -> Unit,
     onScanDevice: () -> Unit,
     onImportAudio: () -> Unit,
     onStopPlayback: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(64.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppLogo(size = 50.dp)
-        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                text = stringResource(R.string.nav_library),
+                style = MaterialTheme.typography.headlineMedium,
                 color = cs.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.app_tagline),
+                text = stringResource(R.string.count_songs_format, trackCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -457,7 +468,7 @@ private fun LibraryHeader(
             ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_scan_device), color = cs.onSurface) },
-                    leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = cs.secondary) },
+                    leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = cs.primary) },
                     onClick = {
                         menuExpanded = false
                         onScanDevice()
@@ -465,14 +476,14 @@ private fun LibraryHeader(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_import_audio), color = cs.onSurface) },
-                    leadingIcon = { Icon(Icons.Rounded.UploadFile, null, tint = cs.tertiary) },
+                    leadingIcon = { Icon(Icons.Rounded.UploadFile, null, tint = cs.primary) },
                     onClick = {
                         menuExpanded = false
                         onImportAudio()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_stop_playback), color = cs.onSurface) },
+                    text = { Text(stringResource(R.string.action_stop_playback), color = cs.onSurfaceVariant) },
                     leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = cs.onSurfaceVariant) },
                     onClick = {
                         menuExpanded = false
@@ -485,111 +496,146 @@ private fun LibraryHeader(
 }
 
 @Composable
-private fun PromotionalBanner(onClick: () -> Unit) {
+private fun QuickPlayStrip(
+    track: Track?,
+    trackCount: Int,
+    onPlayQuick: () -> Unit,
+    onShuffleAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
-    Box(
-        modifier = Modifier
+    val isDark = LocalNexoIsDarkTheme.current
+    val shape = RoundedCornerShape(14.dp)
+
+    Surface(
+        modifier = modifier
             .fillMaxWidth()
-            .height(114.dp)
-            .shadow(12.dp, shape, ambientColor = cs.primary.copy(alpha = 0.5f))
             .clip(shape)
-            .border(1.dp, cs.secondary.copy(alpha = 0.25f), shape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = track != null, onClick = onPlayQuick)
             .testTag("promotional_banner"),
+        shape = shape,
+        color = if (isDark) cs.surfaceContainerLow else cs.surface,
+        border = BorderStroke(0.5.dp, cs.outline.copy(alpha = 0.65f)),
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_banner_vinyl),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            MidnightNavy.copy(alpha = 0.90f),
-                            cs.primary.copy(alpha = 0.45f),
-                            Color.Transparent,
-                        )
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.banner_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimaryWhite,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            AlbumArtwork(
+                track = track,
+                modifier = Modifier.size(40.dp),
+                cornerRadius = 8.dp,
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.banner_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.tertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track?.title ?: stringResource(R.string.action_play_all),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (track != null) {
+                        "${track.artist} · ${track.formatLabel}"
+                    } else {
+                        stringResource(R.string.count_songs_format, trackCount)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onShuffleAll,
+                enabled = trackCount > 0,
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = stringResource(R.string.settings_shuffle_title),
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(cs.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.action_play),
+                    tint = cs.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun CategoryCard(
+private fun BentoCategoryTile(
     title: String,
     countLabel: String,
     icon: ImageVector,
-    gradient: List<Color>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalNexoIsDarkTheme.current
+    val shape = RoundedCornerShape(14.dp)
+
+    Surface(
         modifier = modifier
-            .height(104.dp)
-            .shadow(8.dp, shape, ambientColor = gradient.first().copy(alpha = 0.35f))
+            .height(54.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(gradient))
-            .border(1.dp, TextPrimaryWhite.copy(alpha = 0.18f), shape)
-            .clickable(onClick = onClick)
-            .padding(10.dp),
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = if (isDark) cs.surfaceContainerLow else cs.surface,
+        border = BorderStroke(0.5.dp, cs.outline.copy(alpha = if (isDark) 0.65f else 0.9f)),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = TextPrimaryWhite,
-                modifier = Modifier.size(30.dp),
-            )
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimaryWhite,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextPrimaryWhite.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(cs.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = cs.primary,
+                    modifier = Modifier.size(17.dp),
                 )
             }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = countLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -603,33 +649,46 @@ private fun RecentlyPlayedArtworkCard(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
-            .width(88.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(96.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .testTag("recent_card_${track.id}"),
         horizontalAlignment = Alignment.Start,
     ) {
         Box(
             modifier = Modifier
-                .size(86.dp)
-                .border(
-                    width = if (isActive) 2.dp else 1.dp,
-                    color = if (isActive) cs.primary else cs.secondary.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(14.dp),
+                .size(96.dp)
+                .then(
+                    if (isActive) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = cs.primary,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                    } else {
+                        Modifier
+                    }
                 ),
         ) {
             AlbumArtwork(
                 track = track,
                 modifier = Modifier.fillMaxSize(),
-                cornerRadius = 14.dp,
+                cornerRadius = 10.dp,
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
             text = track.title,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             color = if (isActive) cs.primary else cs.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = track.artist,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -646,50 +705,42 @@ fun TrackRowItem(
     onAddToPlaylist: (Playlist) -> Unit,
     onEditTrack: (() -> Unit)? = null,
     trailingRemoveAction: (() -> Unit)? = null,
+    showDivider: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalNexoIsDarkTheme.current
     var menuOpen by remember { mutableStateOf(false) }
 
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag("track_row_${track.id}"),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isCurrent) {
-            cs.primary.copy(alpha = if (isDark) 0.24f else 0.14f)
-        } else {
-            cs.surfaceVariant.copy(alpha = if (isDark) 0.50f else 0.88f)
-        },
-        border = BorderStroke(
-            1.dp,
-            if (isCurrent) cs.primary.copy(alpha = 0.65f) else cs.secondary.copy(alpha = 0.18f),
-        ),
+            .padding(horizontal = 8.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isCurrent) cs.primary.copy(alpha = 0.11f) else Color.Transparent)
+                .clickable(onClick = onClick)
+                .testTag("track_row_${track.id}")
+                .padding(horizontal = 8.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.size(46.dp)) {
-                AlbumArtwork(track = track, modifier = Modifier.fillMaxSize(), cornerRadius = 12.dp)
+                AlbumArtwork(track = track, modifier = Modifier.fillMaxSize(), cornerRadius = 8.dp)
                 if (isPlaying) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MidnightNavy.copy(alpha = 0.5f)),
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.48f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.GraphicEq,
                             contentDescription = null,
                             tint = TextPrimaryWhite,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -703,13 +754,36 @@ fun TrackRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = "${track.artist} • ${track.formatLabel} • ${formatDuration(track.durationMs)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = cs.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = track.formatLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                    Text(
+                        text = formatDuration(track.durationMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             }
             Box {
                 IconButton(
@@ -720,6 +794,7 @@ fun TrackRowItem(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.action_more_options),
                         tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 DropdownMenu(
@@ -730,7 +805,7 @@ fun TrackRowItem(
                     if (onEditTrack != null) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_edit_track), color = cs.onSurface) },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.secondary) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.primary) },
                             onClick = {
                                 menuOpen = false
                                 onEditTrack()
@@ -763,6 +838,12 @@ fun TrackRowItem(
                 }
             }
         }
+        if (showDivider && !isCurrent) {
+            HairlineDivider(
+                startIndent = 66.dp,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
     }
 }
 
@@ -787,7 +868,6 @@ private fun CategoryDetailView(
     onEditTrack: (Track) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalNexoIsDarkTheme.current
     var selectedFolder by remember(category) { mutableStateOf<String?>(null) }
     var allSongsFilter by remember(category) { mutableStateOf(AllSongsTypeFilter.ALL) }
 
@@ -898,10 +978,10 @@ private fun CategoryDetailView(
                     val selected = allSongsFilter == filterOpt
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) cs.primary else cs.surfaceVariant.copy(alpha = 0.7f),
+                        color = if (selected) cs.primary else cs.surfaceContainerLow,
                         border = BorderStroke(
-                            1.dp,
-                            if (selected) cs.primary else cs.outline.copy(alpha = 0.45f),
+                            0.5.dp,
+                            if (selected) cs.primary else cs.outline.copy(alpha = 0.65f),
                         ),
                         modifier = Modifier
                             .clip(CircleShape)
@@ -921,32 +1001,32 @@ private fun CategoryDetailView(
         if (category == LibraryCategoryFilter.FOLDERS && selectedFolder == null) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = bottomContentPadding),
             ) {
-                items(groupedFolders, key = { it.first }) { (folderName, folderTracks) ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { selectedFolder = folderName }
-                            .testTag("folder_row_$folderName"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = cs.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.90f),
-                        border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.22f)),
-                    ) {
+                itemsIndexed(groupedFolders, key = { _, pair -> pair.first }) { idx, (folderName, folderTracks) ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                .clickable { selectedFolder = folderName }
+                                .testTag("folder_row_$folderName")
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Folder,
-                                contentDescription = null,
-                                tint = cs.secondary,
-                                modifier = Modifier.size(30.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(cs.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Folder,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -963,16 +1043,18 @@ private fun CategoryDetailView(
                                 )
                             }
                         }
+                        if (idx < groupedFolders.lastIndex) {
+                            HairlineDivider(startIndent = 68.dp, modifier = Modifier.padding(end = 16.dp))
+                        }
                     }
                 }
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = bottomContentPadding),
             ) {
-                items(displayTracks, key = { it.id }) { track ->
+                itemsIndexed(displayTracks, key = { _, t -> t.id }) { idx, track ->
                     TrackRowItem(
                         track = track,
                         isCurrent = track.id == currentTrackId,
@@ -981,6 +1063,7 @@ private fun CategoryDetailView(
                         onClick = { onPlayTrack(track, displayTracks) },
                         onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
                         onEditTrack = { onEditTrack(track) },
+                        showDivider = idx < displayTracks.lastIndex,
                     )
                 }
             }

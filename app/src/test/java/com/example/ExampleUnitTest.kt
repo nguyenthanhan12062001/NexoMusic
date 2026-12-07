@@ -21,6 +21,9 @@ import com.example.ui.components.formatSpeedLabel
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.components.shouldTriggerSplashExit
 import com.example.ui.screens.computeLibraryCounts
+import com.example.update.GitHubApkAsset
+import com.example.update.GitHubReleaseParser
+import com.example.update.UpdateSemVer
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
@@ -554,6 +557,30 @@ class ExampleUnitTest {
         val s1 = PlaybackUiState(isPlaying = true, durationMs = 180_000L)
         val s2 = s1.copy(durationMs = 180_000L)
         assertEquals(s1, s2)
+    }
+
+    @Test
+    fun `update semver parses tags compares stable and prerelease versions accurately`() {
+        assertTrue(UpdateSemVer.isNewer("v1.1.9", "1.1.8"))
+        assertTrue(UpdateSemVer.isNewer("v1.2.0", "1.1.8"))
+        assertTrue(UpdateSemVer.isNewer("v1.2.0", "1.2.0-beta.9"))
+        assertTrue(UpdateSemVer.isNewer("v1.2.0-beta.10", "1.2.0-beta.9"))
+        assertFalse(UpdateSemVer.isNewer("v1.1.8", "1.1.8"))
+        assertFalse(UpdateSemVer.isNewer("v1.1.7", "1.1.8"))
+        assertFalse(UpdateSemVer.isNewer("v1.1.8-beta.1", "1.1.8"))
+        assertNull(UpdateSemVer.parse("invalid-tag"))
+    }
+
+    @Test
+    fun `github release parser prefers signed release apk over debug and non-apk assets`() {
+        val assets = listOf(
+            GitHubApkAsset("provenance.json", "https://github.com/a/b/provenance.json", 500),
+            GitHubApkAsset("app-debug.apk", "https://github.com/a/b/app-debug.apk", 12_000_000),
+            GitHubApkAsset("nexo-music-v1.1.9-release.apk", "https://github.com/a/b/nexo-release.apk", 14_000_000),
+            GitHubApkAsset("insecure.apk", "http://example.com/insecure.apk", 10_000_000),
+        )
+        val selected = GitHubReleaseParser.selectBestApkAsset(assets)
+        assertEquals("nexo-music-v1.1.9-release.apk", selected?.name)
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

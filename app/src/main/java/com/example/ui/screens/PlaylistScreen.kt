@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -37,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -51,11 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,11 +63,9 @@ import com.example.data.model.Playlist
 import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.Track
 import com.example.ui.components.GlassCard
-import com.example.ui.components.GradientButton
-import com.example.ui.components.MoreActionButton
 import com.example.ui.components.PlaylistArtworkBadge
 import com.example.ui.components.SearchActionButton
-import com.example.ui.components.ThemedPhotoBackdrop
+import com.example.ui.components.SpatialBackdrop
 import com.example.ui.theme.LocalNexoIsDarkTheme
 
 @Composable
@@ -97,14 +94,12 @@ fun PlaylistScreen(
     }
 
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalNexoIsDarkTheme.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
-    var headerMenuOpen by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
+        SpatialBackdrop()
 
         val activePlaylist = remember(playlists, selectedPlaylistId) {
             playlists.firstOrNull { it.id == selectedPlaylistId }
@@ -125,6 +120,8 @@ fun PlaylistScreen(
                 onEditTrack = onEditTrack,
             )
         } else {
+            val playlistPairs = remember(playlists) { playlists.chunked(2) }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -140,63 +137,79 @@ fun PlaylistScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = null,
-                            tint = cs.secondary,
-                            modifier = Modifier.size(26.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.header_playlist),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = cs.onBackground,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.header_playlist),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = cs.onBackground,
+                            )
+                            Text(
+                                text = stringResource(R.string.count_items_format, playlists.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                         SearchActionButton(onClick = onOpenSearch, testTag = "playlist_search_btn")
-                        Box {
-                            MoreActionButton(onClick = { headerMenuOpen = true }, testTag = "playlist_more_btn")
-                            DropdownMenu(
-                                expanded = headerMenuOpen,
-                                onDismissRequest = { headerMenuOpen = false },
-                                containerColor = cs.surface,
+                        IconButton(
+                            onClick = { showCreateDialog = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("create_playlist_btn"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(cs.primary),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.btn_create_playlist), color = cs.onSurface) },
-                                    leadingIcon = { Icon(Icons.Rounded.Add, null, tint = cs.secondary) },
-                                    onClick = {
-                                        headerMenuOpen = false
-                                        showCreateDialog = true
-                                    },
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.btn_create_playlist),
+                                    tint = cs.onPrimary,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
                     }
                 }
 
-                item {
-                    GradientButton(
-                        text = stringResource(R.string.btn_create_playlist),
-                        icon = Icons.Rounded.Add,
-                        onClick = { showCreateDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("create_playlist_btn"),
-                    )
-                }
-
-                item { Spacer(Modifier.height(2.dp)) }
-
-                items(playlists, key = { it.id }) { playlist ->
-                    PlaylistRowItem(
-                        playlist = playlist,
-                        onClick = { onSelectPlaylist(playlist.id) },
-                        onRename = { renameTarget = playlist },
-                        onDelete = { deleteTarget = playlist },
-                    )
+                if (playlists.isEmpty()) {
+                    item {
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(18.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.btn_create_playlist),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                } else {
+                    items(playlistPairs, key = { pair -> pair.joinToString("_") { it.id.toString() } }) { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            pair.forEach { playlist ->
+                                PlaylistGridCard(
+                                    playlist = playlist,
+                                    onClick = { onSelectPlaylist(playlist.id) },
+                                    onRename = { renameTarget = playlist },
+                                    onDelete = { deleteTarget = playlist },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -255,85 +268,89 @@ fun PlaylistScreen(
 }
 
 @Composable
-private fun PlaylistRowItem(
+private fun PlaylistGridCard(
     playlist: Playlist,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val isDark = LocalNexoIsDarkTheme.current
     var menuOpen by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(72.dp)
-            .clip(RoundedCornerShape(16.dp))
+        modifier = modifier
+            .clip(shape)
             .clickable(onClick = onClick)
             .testTag("playlist_item_${playlist.id}"),
-        shape = RoundedCornerShape(16.dp),
-        color = cs.surfaceVariant.copy(alpha = if (isDark) 0.56f else 0.92f),
-        border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.18f)),
+        shape = shape,
+        color = if (isDark) cs.surfaceContainerLow else cs.surface,
+        border = BorderStroke(0.5.dp, cs.outline.copy(alpha = if (isDark) 0.7f else 0.9f)),
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxWidth()
+                .padding(14.dp),
         ) {
-            PlaylistArtworkBadge(artworkType = playlist.artworkType, size = 54.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.count_songs_format, playlist.trackCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Box {
-                IconButton(
-                    onClick = { menuOpen = true },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.action_more_options),
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    containerColor = cs.surface,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_rename), color = cs.onSurface) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.secondary) },
-                        onClick = {
-                            menuOpen = false
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_delete), color = cs.tertiary) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = cs.tertiary) },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
-                        },
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                PlaylistArtworkBadge(artworkType = playlist.artworkType, size = 50.dp)
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.action_more_options),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        containerColor = cs.surface,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_rename), color = cs.onSurface) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.primary) },
+                            onClick = {
+                                menuOpen = false
+                                onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_delete), color = cs.tertiary) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = cs.tertiary) },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            },
+                        )
+                    }
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.count_songs_format, playlist.trackCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -360,7 +377,7 @@ private fun PlaylistDetailView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
@@ -375,43 +392,72 @@ private fun PlaylistDetailView(
                     tint = cs.onBackground,
                 )
             }
-            PlaylistArtworkBadge(artworkType = playlist.artworkType, size = 40.dp)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.weight(1f))
+        }
+
+        // Hero Playlist Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaylistArtworkBadge(artworkType = playlist.artworkType, size = 68.dp)
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = playlist.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = cs.onBackground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.count_songs_format, tracks.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
             }
-            TextButton(
-                onClick = { showAddSongPicker = true },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("playlist_add_songs"),
-            ) {
-                Icon(Icons.Rounded.Add, null, tint = cs.secondary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.playlist_add_songs), color = cs.secondary)
-            }
         }
 
-        if (tracks.isNotEmpty()) {
-            GradientButton(
-                text = stringResource(R.string.action_play_all),
-                icon = Icons.Rounded.PlayArrow,
-                onClick = { onPlayTrack(tracks.first(), tracks) },
+        // 50/50 Split Action Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (tracks.isNotEmpty()) {
+                Button(
+                    onClick = { onPlayTrack(tracks.first(), tracks) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_play_all), maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = { showAddSongPicker = true },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.75.dp, cs.outline),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+                    .weight(1f)
+                    .height(46.dp)
+                    .testTag("playlist_add_songs"),
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = cs.onBackground, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.playlist_add_songs), color = cs.onBackground, maxLines = 1)
+            }
         }
 
         if (tracks.isEmpty()) {
@@ -433,15 +479,9 @@ private fun PlaylistDetailView(
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = bottomContentPadding,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
             ) {
-                items(tracks, key = { it.id }) { track ->
+                itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
                     TrackRowItem(
                         track = track,
                         isCurrent = track.id == currentTrackId,
@@ -451,6 +491,7 @@ private fun PlaylistDetailView(
                         onAddToPlaylist = { target -> onAddTrackToPlaylist(target, track) },
                         onEditTrack = { onEditTrack(track) },
                         trailingRemoveAction = { onRemoveTrackFromPlaylist(track) },
+                        showDivider = idx < tracks.lastIndex,
                     )
                 }
             }
@@ -483,7 +524,7 @@ private fun PlaylistDetailView(
                                         onAddTrackToPlaylist(playlist, track)
                                         showAddSongPicker = false
                                     },
-                                color = cs.surfaceVariant,
+                                color = cs.surfaceContainerHigh,
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(track.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
@@ -496,7 +537,7 @@ private fun PlaylistDetailView(
             },
             confirmButton = {
                 TextButton(onClick = { showAddSongPicker = false }) {
-                    Text(stringResource(R.string.action_close), color = cs.secondary)
+                    Text(stringResource(R.string.action_close), color = cs.primary)
                 }
             },
         )
@@ -544,7 +585,7 @@ private fun PlaylistNameDialog(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) cs.primary.copy(alpha = 0.35f) else cs.surfaceVariant.copy(alpha = 0.4f))
+                                    .background(if (selected) cs.primary.copy(alpha = 0.22f) else cs.surfaceContainerHigh.copy(alpha = 0.5f))
                                     .clickable { chosenArt = type }
                                     .padding(4.dp),
                             ) {

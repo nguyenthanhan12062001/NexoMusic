@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -91,7 +90,8 @@ import com.example.data.model.EqPreset
 import com.example.data.model.EqualizerState
 import com.example.data.model.ReverbPresetOption
 import com.example.ui.components.GlassCard
-import com.example.ui.components.StarryDarkFantasyBackdrop
+import com.example.ui.components.HairlineDivider
+import com.example.ui.components.SpatialBackdrop
 import com.example.ui.theme.LocalNexoIsDarkTheme
 
 @Composable
@@ -123,10 +123,9 @@ fun EqualizerScreen(
     var renameTarget by remember { mutableStateOf<EqPreset?>(null) }
     var deleteTarget by remember { mutableStateOf<EqPreset?>(null) }
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalNexoIsDarkTheme.current
 
     Box(modifier = Modifier.fillMaxSize()) {
-        StarryDarkFantasyBackdrop()
+        SpatialBackdrop()
 
         Column(
             modifier = Modifier
@@ -166,7 +165,7 @@ fun EqualizerScreen(
                             stringResource(R.string.eq_hw_pending)
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (state.hardwareAttached) cs.secondary else cs.tertiary,
+                        color = if (state.hardwareAttached) cs.primary else cs.onSurfaceVariant,
                     )
                 }
                 IconButton(
@@ -178,7 +177,7 @@ fun EqualizerScreen(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = stringResource(R.string.action_reset),
-                        tint = cs.secondary,
+                        tint = cs.onBackground,
                     )
                 }
             }
@@ -188,17 +187,18 @@ fun EqualizerScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Master toggle + Frequency Curve Visualizer
+                // Unified EQ Console: Master Switch + Frequency Curve + 10-Band Rack
                 item {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(16.dp),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(14.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.GraphicEq, null, tint = cs.tertiary, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Rounded.GraphicEq, null, tint = cs.primary, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = stringResource(R.string.eq_master_toggle),
@@ -212,7 +212,7 @@ fun EqualizerScreen(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = cs.onPrimary,
                                     checkedTrackColor = cs.primary,
-                                    uncheckedTrackColor = cs.surfaceVariant,
+                                    uncheckedTrackColor = cs.surfaceContainerHigh,
                                 ),
                                 modifier = Modifier.testTag("eq_master_switch"),
                             )
@@ -227,7 +227,7 @@ fun EqualizerScreen(
                             enabled = state.enabled,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(104.dp),
+                                .height(96.dp),
                         )
 
                         if (!state.eqSupported) {
@@ -238,32 +238,28 @@ fun EqualizerScreen(
                                 color = cs.tertiary,
                             )
                         }
-                    }
-                }
 
-                // 10-Band Equalizer Rack
-                item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(vertical = 14.dp, horizontal = 10.dp),
-                    ) {
+                        Spacer(Modifier.height(14.dp))
+                        HairlineDivider()
+                        Spacer(Modifier.height(12.dp))
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             EQ_BAND_LABELS.forEachIndexed { idx, freqLabel ->
                                 val mb = state.bandLevelsMb.getOrElse(idx) { 0 }
                                 val dbText = "%+.1f".format(mb / 100f)
                                 Column(
-                                    modifier = Modifier.width(52.dp),
+                                    modifier = Modifier.width(50.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Text(
                                         text = dbText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (state.enabled) cs.secondary else cs.onSurfaceVariant,
+                                        color = if (state.enabled) cs.primary else cs.onSurfaceVariant,
                                         fontSize = 10.sp,
                                     )
                                     Spacer(Modifier.height(4.dp))
@@ -273,14 +269,14 @@ fun EqualizerScreen(
                                         enabled = state.eqSupported,
                                         onValueChange = { onBandChange(idx, it.toInt()) },
                                         modifier = Modifier
-                                            .height(150.dp)
+                                            .height(142.dp)
                                             .testTag("eq_band_slider_$idx"),
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         text = freqLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurface,
+                                        color = cs.onSurfaceVariant,
                                         textAlign = TextAlign.Center,
                                         fontSize = 10.sp,
                                     )
@@ -295,8 +291,9 @@ fun EqualizerScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(R.string.eq_presets_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = cs.secondary,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(BuiltInEqPresets.all, key = { it.id }) { preset ->
@@ -308,14 +305,14 @@ fun EqualizerScreen(
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = cs.primary,
                                         selectedLabelColor = cs.onPrimary,
-                                        containerColor = cs.surfaceVariant.copy(alpha = if (isDark) 0.65f else 0.9f),
-                                        labelColor = cs.onSurfaceVariant,
+                                        containerColor = cs.surfaceContainerLow,
+                                        labelColor = cs.onSurface,
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = selected,
-                                        borderColor = cs.secondary.copy(alpha = 0.25f),
-                                        selectedBorderColor = cs.secondary,
+                                        borderColor = cs.outline.copy(alpha = 0.65f),
+                                        selectedBorderColor = cs.primary,
                                     ),
                                     modifier = Modifier.testTag("eq_preset_${preset.id}"),
                                 )
@@ -328,6 +325,7 @@ fun EqualizerScreen(
                 item {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
                         contentPadding = PaddingValues(14.dp),
                     ) {
                         Row(
@@ -344,9 +342,9 @@ fun EqualizerScreen(
                                 onClick = { showSaveDialog = true },
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                             ) {
-                                Icon(Icons.Rounded.Add, null, tint = cs.secondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Add, null, tint = cs.primary, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.eq_save_preset), color = cs.secondary)
+                                Text(stringResource(R.string.eq_save_preset), color = cs.primary)
                             }
                         }
 
@@ -367,7 +365,7 @@ fun EqualizerScreen(
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = onRestoreDefaults,
-                                border = BorderStroke(1.dp, cs.outline),
+                                border = BorderStroke(0.75.dp, cs.outline),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Icon(Icons.Rounded.Restore, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -378,52 +376,52 @@ fun EqualizerScreen(
                     }
                 }
 
-                // Bass Booster
-                item {
-                    EffectSliderCard(
-                        title = stringResource(R.string.eq_bass_booster),
-                        icon = Icons.Rounded.Speaker,
-                        supported = state.bassBoostSupported,
-                        enabled = state.bassBoostEnabled,
-                        value = state.bassBoostStrength.toFloat(),
-                        valueRange = 0f..900f,
-                        valueLabel = "${(state.bassBoostStrength / 9f).toInt()}%",
-                        onToggle = { onBassBoostChange(it, state.bassBoostStrength) },
-                        onValueChange = { onBassBoostChange(true, it.toInt()) },
-                        testTagPrefix = "bass_boost",
-                    )
-                }
-
-                // Virtualizer
-                item {
-                    EffectSliderCard(
-                        title = stringResource(R.string.eq_virtualizer),
-                        icon = Icons.Rounded.SurroundSound,
-                        supported = state.virtualizerSupported,
-                        enabled = state.virtualizerEnabled,
-                        value = state.virtualizerStrength.toFloat(),
-                        valueRange = 0f..1000f,
-                        valueLabel = "${(state.virtualizerStrength / 10f).toInt()}%",
-                        sliderEnabled = state.virtualizerStrengthSupported,
-                        onToggle = { onVirtualizerChange(it, state.virtualizerStrength) },
-                        onValueChange = { onVirtualizerChange(true, it.toInt()) },
-                        testTagPrefix = "virtualizer",
-                    )
-                }
-
-                // Reverb
+                // Grouped Audio Effects Card (Bass Boost, Virtualizer, Reverb, Balance)
                 item {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
                         contentPadding = PaddingValues(14.dp),
                     ) {
+                        EffectSliderSection(
+                            title = stringResource(R.string.eq_bass_booster),
+                            icon = Icons.Rounded.Speaker,
+                            supported = state.bassBoostSupported,
+                            enabled = state.bassBoostEnabled,
+                            value = state.bassBoostStrength.toFloat(),
+                            valueRange = 0f..900f,
+                            valueLabel = "${(state.bassBoostStrength / 9f).toInt()}%",
+                            onToggle = { onBassBoostChange(it, state.bassBoostStrength) },
+                            onValueChange = { onBassBoostChange(true, it.toInt()) },
+                            testTagPrefix = "bass_boost",
+                        )
+
+                        HairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                        EffectSliderSection(
+                            title = stringResource(R.string.eq_virtualizer),
+                            icon = Icons.Rounded.SurroundSound,
+                            supported = state.virtualizerSupported,
+                            enabled = state.virtualizerEnabled,
+                            value = state.virtualizerStrength.toFloat(),
+                            valueRange = 0f..1000f,
+                            valueLabel = "${(state.virtualizerStrength / 10f).toInt()}%",
+                            sliderEnabled = state.virtualizerStrengthSupported,
+                            onToggle = { onVirtualizerChange(it, state.virtualizerStrength) },
+                            onValueChange = { onVirtualizerChange(true, it.toInt()) },
+                            testTagPrefix = "virtualizer",
+                        )
+
+                        HairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                        // Reverb
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = stringResource(R.string.eq_reverb),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
@@ -441,7 +439,7 @@ fun EqualizerScreen(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = cs.onPrimary,
                                     checkedTrackColor = cs.primary,
-                                    uncheckedTrackColor = cs.surfaceVariant,
+                                    uncheckedTrackColor = cs.surfaceContainerHigh,
                                 ),
                             )
                         }
@@ -452,7 +450,7 @@ fun EqualizerScreen(
                                 color = cs.tertiary,
                             )
                         } else {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -463,35 +461,34 @@ fun EqualizerScreen(
                                     val selected = state.reverbPreset == opt && (state.reverbEnabled || opt == ReverbPresetOption.NONE)
                                     FilterChip(
                                         selected = selected,
-                                        onClick = {
-                                            onReverbChange(opt != ReverbPresetOption.NONE, opt)
-                                        },
+                                        onClick = { onReverbChange(opt != ReverbPresetOption.NONE, opt) },
                                         label = { Text(reverbLabel(opt)) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = cs.primary,
                                             selectedLabelColor = cs.onPrimary,
-                                            containerColor = cs.surfaceVariant,
+                                            containerColor = cs.surfaceContainerHigh,
                                             labelColor = cs.onSurfaceVariant,
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selected,
+                                            borderColor = Color.Transparent,
+                                            selectedBorderColor = cs.primary,
                                         ),
                                     )
                                 }
                             }
                         }
-                    }
-                }
 
-                // Audio Balance (real BalanceAudioProcessor)
-                item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(14.dp),
-                    ) {
+                        HairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                        // Audio Balance
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Balance, null, tint = cs.secondary, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Balance, null, tint = cs.primary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.eq_balance),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
@@ -501,8 +498,8 @@ fun EqualizerScreen(
                                     state.balance > 0.05f -> "${stringResource(R.string.eq_balance_right)} ${(state.balance * 100).toInt()}%"
                                     else -> stringResource(R.string.eq_balance_center)
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.secondary,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
                             )
                         }
                         Slider(
@@ -510,7 +507,7 @@ fun EqualizerScreen(
                             onValueChange = onBalanceChange,
                             valueRange = -1f..1f,
                             colors = SliderDefaults.colors(
-                                thumbColor = cs.secondary,
+                                thumbColor = cs.primary,
                                 activeTrackColor = cs.primary,
                                 inactiveTrackColor = cs.outline,
                             ),
@@ -583,32 +580,25 @@ private fun EqFrequencyCurveCanvas(
     val cs = MaterialTheme.colorScheme
     val isDark = LocalNexoIsDarkTheme.current
     val primary = cs.primary
-    val tertiary = cs.tertiary
-    val secondary = cs.secondary
-    val zeroLineColor = cs.outline.copy(alpha = 0.6f)
+    val zeroLineColor = cs.outline.copy(alpha = 0.55f)
     val curvePath = remember { Path() }
     val fillPath = remember { Path() }
     val pointBuffer = remember { ArrayList<Offset>(10) }
-    val alpha = if (enabled) 1f else 0.4f
-    val fillBrush = remember(primary, tertiary, alpha) {
+    val alpha = if (enabled) 1f else 0.35f
+    val fillBrush = remember(primary, alpha) {
         Brush.verticalGradient(
             listOf(
-                primary.copy(alpha = 0.45f * alpha),
-                tertiary.copy(alpha = 0.05f * alpha),
+                primary.copy(alpha = 0.16f * alpha),
+                primary.copy(alpha = 0.01f * alpha),
             )
         )
     }
-    val strokeBrush = remember(primary, tertiary, secondary, alpha) {
-        Brush.horizontalGradient(
-            listOf(primary.copy(alpha = alpha), tertiary.copy(alpha = alpha), secondary.copy(alpha = alpha))
-        )
-    }
-    val dotColor = secondary.copy(alpha = alpha)
+    val strokeColor = primary.copy(alpha = alpha)
 
     Canvas(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isDark) cs.background.copy(alpha = 0.6f) else cs.surfaceVariant.copy(alpha = 0.7f))
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isDark) cs.background.copy(alpha = 0.7f) else cs.surfaceContainerLow)
             .padding(horizontal = 12.dp, vertical = 14.dp),
     ) {
         val midY = size.height / 2f
@@ -616,7 +606,7 @@ private fun EqFrequencyCurveCanvas(
             color = zeroLineColor,
             start = Offset(0f, midY),
             end = Offset(size.width, midY),
-            strokeWidth = 1.dp.toPx(),
+            strokeWidth = 0.75.dp.toPx(),
         )
 
         if (bandLevelsMb.size < 2) return@Canvas
@@ -649,13 +639,13 @@ private fun EqFrequencyCurveCanvas(
         drawPath(path = fillPath, brush = fillBrush)
         drawPath(
             path = curvePath,
-            brush = strokeBrush,
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+            color = strokeColor,
+            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
         )
-        val dotRadius = 4.dp.toPx()
+        val dotRadius = 3.2.dp.toPx()
         for (i in pointBuffer.indices) {
             drawCircle(
-                color = dotColor,
+                color = strokeColor,
                 radius = dotRadius,
                 center = pointBuffer[i],
             )
@@ -678,7 +668,7 @@ private fun VerticalEqSlider(
         valueRange = valueRange,
         enabled = enabled,
         colors = SliderDefaults.colors(
-            thumbColor = cs.secondary,
+            thumbColor = cs.primary,
             activeTrackColor = cs.primary,
             inactiveTrackColor = cs.outline,
         ),
@@ -704,7 +694,7 @@ private fun VerticalEqSlider(
 }
 
 @Composable
-private fun EffectSliderCard(
+private fun EffectSliderSection(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     supported: Boolean,
@@ -718,27 +708,24 @@ private fun EffectSliderCard(
     testTagPrefix: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(14.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = cs.secondary, modifier = Modifier.size(20.dp))
+            Icon(icon, null, tint = cs.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
                 modifier = Modifier.weight(1f),
             )
             if (supported) {
                 Text(
                     text = valueLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
                     modifier = Modifier.padding(end = 8.dp),
                 )
             }
@@ -749,7 +736,7 @@ private fun EffectSliderCard(
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = cs.onPrimary,
                     checkedTrackColor = cs.primary,
-                    uncheckedTrackColor = cs.surfaceVariant,
+                    uncheckedTrackColor = cs.surfaceContainerHigh,
                 ),
                 modifier = Modifier.testTag("${testTagPrefix}_switch"),
             )
@@ -766,7 +753,7 @@ private fun EffectSliderCard(
                 onValueChange = onValueChange,
                 valueRange = valueRange,
                 colors = SliderDefaults.colors(
-                    thumbColor = cs.secondary,
+                    thumbColor = cs.primary,
                     activeTrackColor = cs.primary,
                     inactiveTrackColor = cs.outline,
                 ),
@@ -787,18 +774,13 @@ private fun CustomPresetRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalNexoIsDarkTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onSelect),
-        color = if (selected) {
-            cs.primary.copy(alpha = if (isDark) 0.25f else 0.14f)
-        } else {
-            cs.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.85f)
-        },
-        border = BorderStroke(1.dp, if (selected) cs.primary else cs.outline.copy(alpha = 0.5f)),
+        color = if (selected) cs.primary.copy(alpha = 0.14f) else cs.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, if (selected) cs.primary else cs.outline.copy(alpha = 0.5f)),
     ) {
         Row(
             modifier = Modifier
@@ -838,7 +820,7 @@ private fun CustomPresetRow(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_rename), color = cs.onSurface) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.secondary) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = cs.primary) },
                         onClick = {
                             menuOpen = false
                             onRename()
@@ -881,7 +863,7 @@ private fun PresetNameDialog(
                     focusedTextColor = cs.onSurface,
                     unfocusedTextColor = cs.onSurface,
                     focusedBorderColor = cs.primary,
-                    unfocusedBorderColor = cs.outline.copy(alpha = 0.55f),
+                    unfocusedBorderColor = cs.outline,
                 ),
             )
         },

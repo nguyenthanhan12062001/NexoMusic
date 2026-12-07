@@ -35,6 +35,9 @@ data class UserSettingsData(
     val languageTag: String = "", // "" = System Default
     val firstLaunchSuggestedShown: Boolean = false,
     val autoSkipOnError: Boolean = true,
+    val autoUpdateEnabled: Boolean = true,
+    val includeBetaUpdates: Boolean = false,
+    val skippedUpdateTag: String = "",
 )
 
 @Immutable
@@ -74,6 +77,9 @@ class PreferencesRepository(private val context: Context) {
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val FIRST_LAUNCH_LANG_SHOWN = booleanPreferencesKey("first_launch_lang_shown")
         val AUTO_SKIP_ON_ERROR = booleanPreferencesKey("auto_skip_on_error")
+        val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
+        val INCLUDE_BETA_UPDATES = booleanPreferencesKey("include_beta_updates")
+        val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
 
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
@@ -109,6 +115,9 @@ class PreferencesRepository(private val context: Context) {
             languageTag = prefs[Keys.LANGUAGE_TAG] ?: "",
             firstLaunchSuggestedShown = prefs[Keys.FIRST_LAUNCH_LANG_SHOWN] ?: false,
             autoSkipOnError = prefs[Keys.AUTO_SKIP_ON_ERROR] ?: true,
+            autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
+            includeBetaUpdates = prefs[Keys.INCLUDE_BETA_UPDATES] ?: false,
+            skippedUpdateTag = prefs[Keys.SKIPPED_UPDATE_TAG] ?: "",
         )
     }
 
@@ -196,6 +205,18 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAutoSkipOnError(enabled: Boolean) {
         context.nexoDataStore.edit { it[Keys.AUTO_SKIP_ON_ERROR] = enabled }
+    }
+
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.AUTO_UPDATE_ENABLED] = enabled }
+    }
+
+    suspend fun setIncludeBetaUpdates(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.INCLUDE_BETA_UPDATES] = enabled }
+    }
+
+    suspend fun setSkippedUpdateTag(tag: String) {
+        context.nexoDataStore.edit { it[Keys.SKIPPED_UPDATE_TAG] = tag }
     }
 
     suspend fun saveEqualizerState(state: EqualizerState) {

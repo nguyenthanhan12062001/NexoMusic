@@ -1,21 +1,24 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Info
@@ -23,11 +26,11 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -46,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,14 +65,19 @@ import com.example.data.model.AudioQualityOption
 import com.example.data.model.RepeatOption
 import com.example.localization.LanguageManager
 import com.example.ui.components.GlassCard
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.SearchActionButton
-import com.example.ui.components.ThemedPhotoBackdrop
+import com.example.ui.components.SpatialBackdrop
+import com.example.ui.components.UpdateReadyFallbackBanner
+import com.example.update.AppUpdateUiState
 
 @Composable
 fun SettingsScreen(
     settings: UserSettingsData,
     shuffleEnabled: Boolean,
     repeatOption: RepeatOption,
+    updateState: AppUpdateUiState,
+    canInstallUnknownApps: Boolean,
     listState: LazyListState,
     bottomContentPadding: Dp,
     onOpenSearch: () -> Unit,
@@ -80,6 +89,11 @@ fun SettingsScreen(
     onOpenLanguagePicker: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onToggleAutoSkipOnError: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onInstallOrGrantUpdate: () -> Unit,
+    onToggleAutoUpdate: (Boolean) -> Unit,
+    onToggleBetaUpdates: (Boolean) -> Unit,
+    onRequestUnknownSourcesPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -87,8 +101,8 @@ fun SettingsScreen(
     var showRepeatDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
 
-    androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
-        ThemedPhotoBackdrop(imageRes = R.drawable.img_bg_playlist_cat)
+    Box(modifier = modifier.fillMaxSize()) {
+        SpatialBackdrop()
 
         LazyColumn(
             state = listState,
@@ -99,25 +113,18 @@ fun SettingsScreen(
                 top = 8.dp,
                 bottom = bottomContentPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = stringResource(R.string.header_settings),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = cs.onBackground,
                         modifier = Modifier.weight(1f),
                     )
@@ -135,7 +142,7 @@ fun SettingsScreen(
                         onClick = { showQualityDialog = true },
                         modifier = Modifier.testTag("settings_quality_row"),
                     )
-                    SettingsRowDivider()
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
                     SettingsSwitchRow(
                         icon = Icons.Rounded.Shuffle,
                         title = stringResource(R.string.settings_shuffle_title),
@@ -143,7 +150,7 @@ fun SettingsScreen(
                         onCheckedChange = { onToggleShuffle() },
                         modifier = Modifier.testTag("settings_shuffle_row"),
                     )
-                    SettingsRowDivider()
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
                     SettingsNavigationRow(
                         icon = Icons.Rounded.Repeat,
                         title = stringResource(R.string.settings_repeat_title),
@@ -151,7 +158,7 @@ fun SettingsScreen(
                         onClick = { showRepeatDialog = true },
                         modifier = Modifier.testTag("settings_repeat_row"),
                     )
-                    SettingsRowDivider()
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
                     SettingsSwitchRow(
                         icon = Icons.Rounded.SkipNext,
                         title = stringResource(R.string.settings_auto_skip_error),
@@ -173,19 +180,14 @@ fun SettingsScreen(
                         onClick = { showThemeDialog = true },
                         modifier = Modifier.testTag("settings_theme_row"),
                     )
-                    SettingsRowDivider()
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.BrightnessHigh,
-                            contentDescription = null,
-                            tint = cs.secondary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        SettingsIconBadge(icon = Icons.Rounded.BrightnessHigh)
                         Spacer(Modifier.width(14.dp))
                         Text(
                             text = stringResource(R.string.settings_brightness_title),
@@ -201,12 +203,12 @@ fun SettingsScreen(
                             onValueChange = onChangeUiBrightness,
                             valueRange = 0.35f..1.0f,
                             colors = SliderDefaults.colors(
-                                thumbColor = cs.secondary,
+                                thumbColor = cs.primary,
                                 activeTrackColor = cs.primary,
                                 inactiveTrackColor = cs.outline,
                             ),
                             modifier = Modifier
-                                .width(156.dp)
+                                .width(150.dp)
                                 .testTag("settings_brightness_slider"),
                         )
                     }
@@ -244,6 +246,95 @@ fun SettingsScreen(
                 }
             }
 
+            // App Updates (GitHub Releases)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (updateState is AppUpdateUiState.ReadyToInstall) {
+                        UpdateReadyFallbackBanner(
+                            updateState = updateState,
+                            onActionClick = onInstallOrGrantUpdate,
+                        )
+                    }
+                    val updateSubtitle = when (updateState) {
+                        is AppUpdateUiState.Checking -> stringResource(R.string.update_status_checking)
+                        is AppUpdateUiState.UpToDate -> stringResource(
+                            R.string.update_status_up_to_date,
+                            updateState.currentVersion,
+                        )
+                        is AppUpdateUiState.UpdateAvailable -> stringResource(
+                            R.string.update_status_available,
+                            updateState.release.tagName,
+                        )
+                        is AppUpdateUiState.Downloading -> stringResource(
+                            R.string.update_status_downloading,
+                            updateState.release.tagName,
+                            (updateState.progress * 100f).toInt().coerceIn(0, 100),
+                        )
+                        is AppUpdateUiState.ReadyToInstall -> if (updateState.needsUnknownSourcePermission) {
+                            stringResource(
+                                R.string.update_status_needs_permission,
+                                updateState.release.tagName,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.update_status_ready,
+                                updateState.release.tagName,
+                            )
+                        }
+                        is AppUpdateUiState.Error -> updateState.message
+                        AppUpdateUiState.Idle -> stringResource(
+                            R.string.update_status_current,
+                            BuildConfig.VERSION_NAME,
+                        )
+                    }
+                    SettingsGroup(title = stringResource(R.string.settings_section_updates)) {
+                        SettingsNavigationRow(
+                            icon = Icons.Rounded.SystemUpdate,
+                            title = stringResource(R.string.settings_check_updates),
+                            subtitle = updateSubtitle,
+                            onClick = {
+                                if (updateState is AppUpdateUiState.ReadyToInstall) {
+                                    onInstallOrGrantUpdate()
+                                } else {
+                                    onCheckForUpdates()
+                                }
+                            },
+                            modifier = Modifier.testTag("settings_check_updates_row"),
+                        )
+                        HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.SystemUpdate,
+                            title = stringResource(R.string.settings_auto_update),
+                            subtitle = stringResource(R.string.settings_auto_update_sub),
+                            checked = settings.autoUpdateEnabled,
+                            onCheckedChange = onToggleAutoUpdate,
+                            modifier = Modifier.testTag("settings_auto_update_row"),
+                        )
+                        HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Science,
+                            title = stringResource(R.string.settings_beta_updates),
+                            subtitle = stringResource(R.string.settings_beta_updates_sub),
+                            checked = settings.includeBetaUpdates,
+                            onCheckedChange = onToggleBetaUpdates,
+                            modifier = Modifier.testTag("settings_beta_updates_row"),
+                        )
+                        HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                        SettingsNavigationRow(
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            title = stringResource(R.string.settings_unknown_sources_title),
+                            subtitle = if (canInstallUnknownApps) {
+                                stringResource(R.string.settings_unknown_sources_granted)
+                            } else {
+                                stringResource(R.string.settings_unknown_sources_needed)
+                            },
+                            onClick = onRequestUnknownSourcesPermission,
+                            modifier = Modifier.testTag("settings_unknown_sources_row"),
+                        )
+                    }
+                }
+            }
+
             // About Section
             item {
                 SettingsGroup(title = stringResource(R.string.settings_section_about)) {
@@ -254,18 +345,13 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = null,
-                                tint = cs.tertiary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
+                            SettingsIconBadge(icon = Icons.Rounded.Info)
+                            Spacer(Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.about_developer_name),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = cs.secondary,
+                                color = cs.onSurface,
                             )
                         }
                         Text(
@@ -281,7 +367,7 @@ fun SettingsScreen(
                                 BuildConfig.APPLICATION_ID,
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary.copy(alpha = 0.85f),
+                            color = cs.primary,
                         )
                     }
                 }
@@ -351,13 +437,13 @@ private fun SettingsGroup(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 18.dp,
+            cornerRadius = 16.dp,
         ) {
             content()
         }
@@ -365,12 +451,22 @@ private fun SettingsGroup(
 }
 
 @Composable
-private fun SettingsRowDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        thickness = 0.75.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-    )
+private fun SettingsIconBadge(icon: ImageVector) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(cs.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 @Composable
@@ -391,12 +487,7 @@ private fun SettingsNavigationRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = cs.secondary,
-            modifier = Modifier.size(22.dp),
-        )
+        SettingsIconBadge(icon = icon)
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -451,12 +542,7 @@ private fun SettingsSwitchRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = cs.secondary,
-            modifier = Modifier.size(22.dp),
-        )
+        SettingsIconBadge(icon = icon)
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -482,7 +568,7 @@ private fun SettingsSwitchRow(
                 checkedThumbColor = cs.onPrimary,
                 checkedTrackColor = cs.primary,
                 uncheckedThumbColor = cs.onSurfaceVariant,
-                uncheckedTrackColor = cs.surfaceVariant,
+                uncheckedTrackColor = cs.surfaceContainerHigh,
             ),
         )
     }
@@ -528,7 +614,7 @@ private fun <T> OptionChooserDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), color = cs.secondary)
+                Text(stringResource(R.string.action_cancel), color = cs.primary)
             }
         },
     )

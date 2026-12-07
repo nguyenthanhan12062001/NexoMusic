@@ -214,4 +214,49 @@
     <string name="editor_reset_default">Khôi phục gốc</string>
     <string name="msg_track_metadata_saved">Đã lưu thông tin bài hát</string>
     <string name="msg_track_metadata_reset">Đã khôi phục thông tin gốc</string>
+
+    <!-- App Updates & Auto-Installer -->
+    <string name="settings_section_updates">Cập nhật ứng dụng</string>
+    <string name="settings_check_updates">Kiểm tra cập nhật</string>
+    <string name="settings_auto_update">Tự động tải &amp; cài đặt</string>
+    <string name="settings_auto_update_sub">Tự phát hiện bản phát hành mới trên GitHub và mở trình cài đặt</string>
+    <string name="settings_beta_updates">Nhận bản Beta</string>
+    <string name="settings_beta_updates_sub">Bao gồm các bản thử nghiệm mới trên GitHub</string>
+    <string name="settings_unknown_sources_title">Quyền cài đặt ứng dụng ngoài</string>
+    <string name="settings_unknown_sources_granted">Đã cấp quyền cho Nexo Music</string>
+    <string name="settings_unknown_sources_needed">Chưa cấp quyền • Chạm để cho phép</string>
+
+    <string name="update_status_current">Hiện tại: v%1$s</string>
+    <string name="update_status_checking">Đang kiểm tra GitHub Releases…</string>
+    <string name="update_status_up_to_date">Đang ở bản mới nhất (v%1$s)</string>
+    <string name="update_status_available">Có bản cập nhật mới: %1$s</string>
+    <string name="update_status_downloading">Đang tải %1$s (%2$d%%)</string>
+    <string name="update_status_ready">Sẵn sàng cài đặt %1$s</string>
+    <string name="update_status_needs_permission">Cần cấp quyền để cài đặt %1$s</string>
+    <string name="update_status_error">Không thể kiểm tra cập nhật</string>
+
+    <string name="update_dialog_title_available">Có bản cập nhật mới</string>
+    <string name="update_dialog_title_downloading">Đang tải bản cập nhật</string>
+    <string name="update_dialog_title_ready">Bản cập nhật đã sẵn sàng</string>
+    <string name="update_dialog_title_permission">Cấp quyền cài ứng dụng ngoài</string>
+    <string name="update_dialog_version_badge">%1$s • %2$s</string>
+    <string name="update_dialog_beta_tag">BETA</string>
+    <string name="update_dialog_notes_empty">Sửa lỗi, tối ưu giao diện và cải thiện hiệu năng.</string>
+    <string name="update_dialog_permission_msg">Đã tải xong Nexo Music %1$s. Android yêu cầu bạn cấp quyền cài đặt ứng dụng từ nguồn không xác định để tiến hành cập nhật.</string>
+    <string name="update_dialog_ready_msg">Tệp cài đặt đã được kiểm tra an toàn. Nếu trình cài đặt chưa tự bật lên, hãy nhấn Cài đặt ngay bên dưới.</string>
+    <string name="update_dialog_downloading_progress">%1$s / %2$s (%3$d%%)</string>
+    <string name="update_action_download_install">Tải &amp; Cài đặt</string>
+    <string name="update_action_install_now">Cài đặt ngay</string>
+    <string name="update_action_grant_and_install">Cấp quyền &amp; Cài đặt</string>
+    <string name="update_action_later">Để sau</string>
+    <string name="update_action_skip_version">Bỏ qua bản này</string>
+    <string name="update_action_open_releases">Mở trang GitHub Releases</string>
+    <string name="update_action_retry">Thử lại</string>
+    <string name="update_banner_install_ready">Nexo Music %1$s đã sẵn sàng cài đặt</string>
+    <string name="update_banner_tap_install">Nhấn để cài đặt bản cập nhật</string>
+    <string name="update_banner_tap_permission">Cấp quyền cài app ngoài để hoàn tất %1$s</string>
+    <string name="msg_update_up_to_date">Bạn đang dùng phiên bản mới nhất (v%1$s)</string>
+    <string name="msg_update_no_internet">Không có kết nối mạng. Hãy bật mạng để kiểm tra cập nhật.</string>
+    <string name="msg_update_installer_failed">Không thể tự mở trình cài đặt. Vui lòng nhấn Cài đặt ngay.</string>
+    <string name="msg_update_permission_granted_installing">Đã cấp quyền. Đang mở trình cài đặt…</string>
 </resources>

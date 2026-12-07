@@ -320,6 +320,9 @@ class NexoRepository(context: Context) {
     suspend fun setLanguageTag(tag: String) = prefs.setLanguageTag(tag)
     suspend fun markFirstLaunchSuggestionShown() = prefs.markFirstLaunchSuggestionShown()
     suspend fun setAutoSkipOnError(enabled: Boolean) = prefs.setAutoSkipOnError(enabled)
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) = prefs.setAutoUpdateEnabled(enabled)
+    suspend fun setIncludeBetaUpdates(enabled: Boolean) = prefs.setIncludeBetaUpdates(enabled)
+    suspend fun setSkippedUpdateTag(tag: String) = prefs.setSkippedUpdateTag(tag)
     suspend fun saveEqualizerState(state: EqualizerState) = prefs.saveEqualizerState(state)
     suspend fun getPlaybackSnapshot(): PlaybackSnapshot = prefs.getPlaybackSnapshot()
     suspend fun savePlaybackSnapshot(trackId: String?, positionMs: Long, queueIds: List<String>) =

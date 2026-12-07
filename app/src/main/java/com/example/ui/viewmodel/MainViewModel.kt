@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.NexoApplication
 import com.example.R
 import com.example.data.local.DiscoveryFeature
@@ -22,7 +23,13 @@ import com.example.data.model.Track
 import com.example.localization.AppLanguageOption
 import com.example.localization.LanguageManager
 import com.example.player.PlaybackUiState
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateUiState
+import com.example.update.GitHubReleaseUpdate
+import com.example.update.UpdateDownloadResult
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +62,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val nexoApp = application as NexoApplication
     private val repository = nexoApp.repository
     private val controller = nexoApp.playbackController
+    val updateManager = AppUpdateManager(application)
 
     private val _selectedCategory = MutableStateFlow<LibraryCategoryFilter?>(null)
     val selectedCategory: StateFlow<LibraryCategoryFilter?> = _selectedCategory.asStateFlow()
@@ -73,6 +81,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _openNowPlayingRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
     val openNowPlayingRequests: SharedFlow<Unit> = _openNowPlayingRequests.asSharedFlow()
+
+    private val _updateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
+    private val _canInstallUnknownApps = MutableStateFlow(updateManager.canInstallUnknownApps())
+    val canInstallUnknownApps: StateFlow<Boolean> = _canInstallUnknownApps.asStateFlow()
+
+    private val _installApkRequests = MutableSharedFlow<File>(extraBufferCapacity = 2)
+    val installApkRequests: SharedFlow<File> = _installApkRequests.asSharedFlow()
+
+    private var updateJob: Job? = null
 
     val allTracks: StateFlow<List<Track>> = repository.allTracksFlow.stateIn(
         viewModelScope,
@@ -230,6 +252,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pendingExternalUri = null
                 playExternalUriNow(uri)
             }
+
+            if (initialSettings.autoUpdateEnabled) {
+                checkForUpdates(manual = false)
+            }
         }
     }
 
@@ -348,6 +374,240 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoSkipOnError(enabled: Boolean) {
         viewModelScope.launch { repository.setAutoSkipOnError(enabled) }
+    }
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoUpdateEnabled(enabled) }
+    }
+
+    fun setIncludeBetaUpdates(enabled: Boolean) {
+        viewModelScope.launch { repository.setIncludeBetaUpdates(enabled) }
+    }
+
+    fun refreshInstallPermissionState() {
+        val granted = updateManager.canInstallUnknownApps()
+        _canInstallUnknownApps.value = granted
+        val current = _updateState.value
+        if (current is AppUpdateUiState.ReadyToInstall && current.needsUnknownSourcePermission == granted) {
+            _updateState.value = current.copy(needsUnknownSourcePermission = !granted)
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        val activeState = _updateState.value
+        if (activeState is AppUpdateUiState.Checking || activeState is AppUpdateUiState.Downloading) {
+            if (manual) _showUpdateDialog.value = true
+            return
+        }
+        if (activeState is AppUpdateUiState.ReadyToInstall && manual) {
+            _showUpdateDialog.value = true
+            return
+        }
+
+        if (!updateManager.isNetworkConnected()) {
+            if (manual) {
+                val msg = nexoApp.getString(R.string.msg_update_no_internet)
+                _updateState.value = AppUpdateUiState.Error(msg, manual = true)
+                _uiMessages.tryEmit(msg)
+            }
+            return
+        }
+
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            _updateState.value = AppUpdateUiState.Checking(manual = manual)
+            val currentSettings = settings.value
+            val result = updateManager.checkForUpdate(
+                currentVersionName = BuildConfig.VERSION_NAME,
+                includePrerelease = currentSettings.includeBetaUpdates,
+            )
+
+            result.fold(
+                onSuccess = { release ->
+                    if (release == null) {
+                        _updateState.value = AppUpdateUiState.UpToDate(BuildConfig.VERSION_NAME)
+                        if (manual) {
+                            _uiMessages.tryEmit(
+                                nexoApp.getString(R.string.msg_update_up_to_date, BuildConfig.VERSION_NAME)
+                            )
+                        }
+                        return@launch
+                    }
+
+                    if (!manual && release.tagName == currentSettings.skippedUpdateTag) {
+                        _updateState.value = AppUpdateUiState.Idle
+                        return@launch
+                    }
+                    if (manual && currentSettings.skippedUpdateTag == release.tagName) {
+                        repository.setSkippedUpdateTag("")
+                    }
+
+                    val cachedApk = withContext(Dispatchers.IO) {
+                        updateManager.getCachedValidApkIfReady(release)
+                    }
+                    if (cachedApk != null) {
+                        handleApkDownloaded(
+                            release = release,
+                            apkFile = cachedApk,
+                            autoLaunchInstaller = currentSettings.autoUpdateEnabled || manual,
+                        )
+                    } else if (currentSettings.autoUpdateEnabled || manual) {
+                        startApkDownloadInternal(
+                            release = release,
+                            autoLaunchInstaller = currentSettings.autoUpdateEnabled || manual,
+                        )
+                    } else {
+                        _updateState.value = AppUpdateUiState.UpdateAvailable(release)
+                        _showUpdateDialog.value = true
+                    }
+                },
+                onFailure = { err ->
+                    if (manual) {
+                        val msg = err.localizedMessage
+                            ?: nexoApp.getString(R.string.update_status_error)
+                        _updateState.value = AppUpdateUiState.Error(msg, manual = true)
+                        _uiMessages.tryEmit(msg)
+                    } else {
+                        _updateState.value = AppUpdateUiState.Idle
+                    }
+                },
+            )
+        }
+    }
+
+    fun startUpdateDownload(release: GitHubReleaseUpdate) {
+        if (!updateManager.isNetworkConnected()) {
+            val msg = nexoApp.getString(R.string.msg_update_no_internet)
+            _updateState.value = AppUpdateUiState.Error(msg, manual = true, release = release)
+            _uiMessages.tryEmit(msg)
+            return
+        }
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            startApkDownloadInternal(release = release, autoLaunchInstaller = true)
+        }
+    }
+
+    private suspend fun startApkDownloadInternal(
+        release: GitHubReleaseUpdate,
+        autoLaunchInstaller: Boolean,
+    ) {
+        _updateState.value = AppUpdateUiState.Downloading(
+            release = release,
+            progress = 0f,
+            downloadedBytes = 0L,
+            totalBytes = release.apkAsset.sizeBytes,
+        )
+
+        val outcome = updateManager.downloadApk(release) { progress, downloaded, total ->
+            _updateState.value = AppUpdateUiState.Downloading(
+                release = release,
+                progress = progress,
+                downloadedBytes = downloaded,
+                totalBytes = total,
+            )
+        }
+
+        when (outcome) {
+            is UpdateDownloadResult.Success -> {
+                handleApkDownloaded(
+                    release = release,
+                    apkFile = outcome.apkFile,
+                    autoLaunchInstaller = autoLaunchInstaller,
+                )
+            }
+            is UpdateDownloadResult.Failure -> {
+                _updateState.value = AppUpdateUiState.Error(
+                    message = outcome.message,
+                    manual = true,
+                    release = release,
+                )
+                _showUpdateDialog.value = true
+            }
+        }
+    }
+
+    private fun handleApkDownloaded(
+        release: GitHubReleaseUpdate,
+        apkFile: File,
+        autoLaunchInstaller: Boolean,
+    ) {
+        val canInstall = updateManager.canInstallUnknownApps()
+        _canInstallUnknownApps.value = canInstall
+        _updateState.value = AppUpdateUiState.ReadyToInstall(
+            release = release,
+            apkFile = apkFile,
+            needsUnknownSourcePermission = !canInstall,
+            autoInstallLaunched = autoLaunchInstaller && canInstall,
+        )
+        // Always keep dialog/fallback UI ready in case Android blocks auto-install or user cancels
+        _showUpdateDialog.value = true
+        if (autoLaunchInstaller && canInstall) {
+            _installApkRequests.tryEmit(apkFile)
+        }
+    }
+
+    fun installReadyUpdate() {
+        val state = _updateState.value
+        val canInstall = updateManager.canInstallUnknownApps()
+        _canInstallUnknownApps.value = canInstall
+        if (state is AppUpdateUiState.ReadyToInstall) {
+            if (canInstall) {
+                _updateState.value = state.copy(
+                    needsUnknownSourcePermission = false,
+                    autoInstallLaunched = true,
+                )
+                _installApkRequests.tryEmit(state.apkFile)
+            } else {
+                _updateState.value = state.copy(needsUnknownSourcePermission = true)
+            }
+        }
+    }
+
+    fun onUnknownSourcesPermissionResult() {
+        val granted = updateManager.canInstallUnknownApps()
+        _canInstallUnknownApps.value = granted
+        when (val state = _updateState.value) {
+            is AppUpdateUiState.ReadyToInstall -> {
+                if (granted) {
+                    _uiMessages.tryEmit(nexoApp.getString(R.string.msg_update_permission_granted_installing))
+                    _updateState.value = state.copy(
+                        needsUnknownSourcePermission = false,
+                        autoInstallLaunched = true,
+                    )
+                    _installApkRequests.tryEmit(state.apkFile)
+                } else {
+                    _updateState.value = state.copy(needsUnknownSourcePermission = true)
+                }
+            }
+            is AppUpdateUiState.UpdateAvailable -> {
+                if (granted) {
+                    startUpdateDownload(state.release)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun onInstallerLaunchFailed() {
+        _uiMessages.tryEmit(nexoApp.getString(R.string.msg_update_installer_failed))
+        _showUpdateDialog.value = true
+    }
+
+    fun openUpdateDialog() {
+        _showUpdateDialog.value = true
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+    }
+
+    fun skipUpdateVersion(tag: String) {
+        _showUpdateDialog.value = false
+        viewModelScope.launch {
+            repository.setSkippedUpdateTag(tag)
+            _updateState.value = AppUpdateUiState.Idle
+        }
     }
 
     fun saveTrackMetadata(

@@ -19,20 +19,30 @@ val NexoTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = BeVietnamProFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = BeVietnamProFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = BeVietnamProFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.25).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = BeVietnamProFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
+        letterSpacing = (-0.1).sp,
     ),
     titleSmall = TextStyle(
         fontFamily = BeVietnamProFamily,
@@ -58,6 +68,12 @@ val NexoTypography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
+    labelLarge = TextStyle(
+        fontFamily = BeVietnamProFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    ),
     labelMedium = TextStyle(
         fontFamily = BeVietnamProFamily,
         fontWeight = FontWeight.Medium,
@@ -69,5 +85,6 @@ val NexoTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
+        letterSpacing = 0.2.sp,
     ),
 )

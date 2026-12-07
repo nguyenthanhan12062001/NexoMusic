@@ -12,112 +12,112 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppThemeMode
 
-private val DarkFantasyColorScheme = darkColorScheme(
-    primary = NeonPurple,
+private val SpatialObsidianColorScheme = darkColorScheme(
+    primary = SpatialCobalt,
     onPrimary = TextPrimaryWhite,
-    primaryContainer = SoftIndigo,
-    onPrimaryContainer = Lavender,
-    secondary = Lavender,
-    onSecondary = MidnightNavy,
-    secondaryContainer = PurpleNavy,
+    primaryContainer = ObsidianSurfaceHigh,
+    onPrimaryContainer = SpatialCobaltSoft,
+    secondary = SpatialCobaltSoft,
+    onSecondary = ObsidianBg,
+    secondaryContainer = ObsidianSurface,
     onSecondaryContainer = TextPrimaryWhite,
-    tertiary = PinkViolet,
-    onTertiary = MidnightNavy,
-    background = MidnightNavy,
+    tertiary = SpatialCoral,
+    onTertiary = TextPrimaryWhite,
+    background = ObsidianBg,
     onBackground = TextPrimaryWhite,
-    surface = PurpleNavy,
+    surface = ObsidianSurface,
     onSurface = TextPrimaryWhite,
-    surfaceVariant = SoftIndigo,
-    onSurfaceVariant = LavenderGray,
-    surfaceContainerLowest = MidnightNavy,
-    surfaceContainerLow = DeepIndigo,
-    surfaceContainer = PurpleNavy,
-    surfaceContainerHigh = SoftIndigo,
-    outline = MutedPurple,
-    outlineVariant = MutedPurple,
+    surfaceVariant = ObsidianSurfaceHigh,
+    onSurfaceVariant = ZincMuted,
+    surfaceContainerLowest = ObsidianBg,
+    surfaceContainerLow = ObsidianSurfaceLow,
+    surfaceContainer = ObsidianSurface,
+    surfaceContainerHigh = ObsidianSurfaceHigh,
+    outline = ObsidianOutline,
+    outlineVariant = ObsidianOutline,
 )
 
 private val MidnightAmoledColorScheme = darkColorScheme(
-    primary = ElectricViolet,
-    onPrimary = TextPrimaryWhite,
+    primary = StarlightCyan,
+    onPrimary = AmoledBlack,
     primaryContainer = AmoledCard,
     onPrimaryContainer = StarlightCyan,
-    secondary = StarlightCyan,
+    secondary = ElectricIndigo,
     onSecondary = AmoledBlack,
     secondaryContainer = AmoledSurface,
     onSecondaryContainer = TextPrimaryWhite,
-    tertiary = PinkViolet,
-    onTertiary = AmoledBlack,
+    tertiary = SpatialCoral,
+    onTertiary = TextPrimaryWhite,
     background = AmoledBlack,
     onBackground = TextPrimaryWhite,
     surface = AmoledSurface,
     onSurface = TextPrimaryWhite,
     surfaceVariant = AmoledCard,
-    onSurfaceVariant = LavenderGray,
+    onSurfaceVariant = ZincMuted,
     surfaceContainerLowest = AmoledBlack,
     surfaceContainerLow = AmoledDeepSlate,
     surfaceContainer = AmoledSurface,
     surfaceContainerHigh = AmoledCard,
-    outline = MutedPurple,
-    outlineVariant = MutedPurple,
+    outline = AmoledOutline,
+    outlineVariant = AmoledOutline,
 )
 
-private val SakuraAuroraColorScheme = darkColorScheme(
+private val NoirRoseColorScheme = darkColorScheme(
     primary = SakuraRose,
     onPrimary = TextPrimaryWhite,
-    primaryContainer = PlumCard,
+    primaryContainer = NoirCard,
     onPrimaryContainer = SakuraBlush,
-    secondary = OrchidGlow,
-    onSecondary = BerryNight,
-    secondaryContainer = PlumSurface,
+    secondary = SakuraBlush,
+    onSecondary = NoirBg,
+    secondaryContainer = NoirSurface,
     onSecondaryContainer = TextPrimaryWhite,
-    tertiary = SakuraBlush,
-    onTertiary = BerryNight,
-    background = BerryNight,
+    tertiary = SpatialCobaltSoft,
+    onTertiary = NoirBg,
+    background = NoirBg,
     onBackground = TextPrimaryWhite,
-    surface = PlumSurface,
+    surface = NoirSurface,
     onSurface = TextPrimaryWhite,
-    surfaceVariant = PlumCard,
-    onSurfaceVariant = SakuraBlush.copy(alpha = 0.85f),
-    surfaceContainerLowest = BerryNight,
-    surfaceContainerLow = TwilightPlum,
-    surfaceContainer = PlumSurface,
-    surfaceContainerHigh = PlumCard,
-    outline = PlumCard,
-    outlineVariant = PlumCard,
+    surfaceVariant = NoirCard,
+    onSurfaceVariant = ZincMuted,
+    surfaceContainerLowest = NoirBg,
+    surfaceContainerLow = NoirLow,
+    surfaceContainer = NoirSurface,
+    surfaceContainerHigh = NoirCard,
+    outline = NoirOutline,
+    outlineVariant = NoirOutline,
 )
 
-private val LightFantasyColorScheme = lightColorScheme(
-    primary = RoyalViolet,
+private val AlabasterLightColorScheme = lightColorScheme(
+    primary = CrispCobalt,
     onPrimary = TextPrimaryWhite,
-    primaryContainer = PastelIndigoMist,
+    primaryContainer = AlabasterLow,
     onPrimaryContainer = DeepInk,
-    secondary = RoyalViolet,
+    secondary = CrispCobalt,
     onSecondary = TextPrimaryWhite,
-    secondaryContainer = PastelSurface,
+    secondaryContainer = AlabasterSurface,
     onSecondaryContainer = DeepInk,
-    tertiary = BerryPink,
+    tertiary = SpatialCoral,
     onTertiary = TextPrimaryWhite,
-    background = PastelLavenderBg,
+    background = AlabasterBg,
     onBackground = DeepInk,
-    surface = PastelSurface,
+    surface = AlabasterSurface,
     onSurface = DeepInk,
-    surfaceVariant = PastelCard,
+    surfaceVariant = AlabasterCard,
     onSurfaceVariant = MutedInk,
-    surfaceContainerLowest = PastelLavenderBg,
-    surfaceContainerLow = PastelIndigoMist,
-    surfaceContainer = PastelSurface,
-    surfaceContainerHigh = PastelCard,
-    outline = LightBorder,
-    outlineVariant = LightBorder,
+    surfaceContainerLowest = AlabasterBg,
+    surfaceContainerLow = AlabasterLow,
+    surfaceContainer = AlabasterSurface,
+    surfaceContainerHigh = AlabasterCard,
+    outline = AlabasterOutline,
+    outlineVariant = AlabasterOutline,
 )
 
 val LocalNexoIsDarkTheme = staticCompositionLocalOf { true }
 
 val NexoShapes = Shapes(
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
     extraLarge = RoundedCornerShape(24.dp),
 )
 
@@ -136,11 +136,11 @@ fun NexoMusicTheme(
     }
 
     val scheme = when (themeMode) {
-        AppThemeMode.SYSTEM_AUTO -> if (systemDark) DarkFantasyColorScheme else LightFantasyColorScheme
-        AppThemeMode.DARK_FANTASY -> DarkFantasyColorScheme
+        AppThemeMode.SYSTEM_AUTO -> if (systemDark) SpatialObsidianColorScheme else AlabasterLightColorScheme
+        AppThemeMode.DARK_FANTASY -> SpatialObsidianColorScheme
         AppThemeMode.MIDNIGHT_AMOLED -> MidnightAmoledColorScheme
-        AppThemeMode.SAKURA_AURORA -> SakuraAuroraColorScheme
-        AppThemeMode.LIGHT_FANTASY -> LightFantasyColorScheme
+        AppThemeMode.SAKURA_AURORA -> NoirRoseColorScheme
+        AppThemeMode.LIGHT_FANTASY -> AlabasterLightColorScheme
     }
 
     CompositionLocalProvider(LocalNexoIsDarkTheme provides isDark) {

@@ -142,10 +142,10 @@ fun OnboardingOverviewOverlay(
                 .fillMaxWidth()
                 .widthIn(max = 440.dp)
                 .animateContentSize(),
-            shape = RoundedCornerShape(28.dp),
-            color = cs.surface.copy(alpha = 0.97f),
-            border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.45f)),
-            shadowElevation = 20.dp,
+            shape = RoundedCornerShape(24.dp),
+            color = cs.surface.copy(alpha = 0.98f),
+            border = BorderStroke(0.5.dp, cs.outline),
+            shadowElevation = 16.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -296,8 +296,8 @@ private fun OnboardingArtworkPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(168.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .border(1.dp, cs.secondary.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
+                .clip(RoundedCornerShape(16.dp))
+                .border(0.5.dp, cs.outline, RoundedCornerShape(16.dp)),
         ) {
             Image(
                 painter = painterResource(id = imageRes),
@@ -318,12 +318,12 @@ private fun OnboardingArtworkPage(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(12.dp)
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(cs.primary, cs.tertiary))),
+                    .background(cs.primary),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(badgeIcon, contentDescription = null, tint = TextPrimaryWhite, modifier = Modifier.size(24.dp))
+                Icon(badgeIcon, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -357,9 +357,9 @@ private fun OnboardingGesturesPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(cs.surfaceVariant.copy(alpha = 0.72f))
-                .border(1.dp, cs.secondary.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(cs.surfaceContainerLow)
+                .border(0.5.dp, cs.outline, RoundedCornerShape(16.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -470,10 +470,10 @@ fun FeatureDiscoveryOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = cs.surface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.65f)),
-                    shadowElevation = 14.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surface.copy(alpha = 0.98f),
+                    border = BorderStroke(0.5.dp, cs.outline),
+                    shadowElevation = 12.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("discovery_card_${feature.name.lowercase()}"),

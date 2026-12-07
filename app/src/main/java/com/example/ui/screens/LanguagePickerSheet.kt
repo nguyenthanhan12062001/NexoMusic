@@ -45,7 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.localization.LanguageManager
-import com.example.ui.components.StarryDarkFantasyBackdrop
+import com.example.ui.components.SpatialBackdrop
 
 @Composable
 fun LanguagePickerScreen(
@@ -70,7 +70,7 @@ fun LanguagePickerScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        StarryDarkFantasyBackdrop()
+        SpatialBackdrop()
 
         Column(
             modifier = Modifier
@@ -108,14 +108,14 @@ fun LanguagePickerScreen(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                 placeholder = { Text(stringResource(R.string.language_search_hint), color = cs.onSurfaceVariant) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = cs.onSurface,
                     unfocusedTextColor = cs.onSurface,
-                    focusedContainerColor = cs.surfaceVariant.copy(alpha = 0.55f),
-                    unfocusedContainerColor = cs.surfaceVariant.copy(alpha = 0.40f),
+                    focusedContainerColor = cs.surfaceContainerLow,
+                    unfocusedContainerColor = cs.surfaceContainerLow,
                     focusedBorderColor = cs.primary,
-                    unfocusedBorderColor = cs.outline,
+                    unfocusedBorderColor = cs.outline.copy(alpha = 0.65f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -125,7 +125,7 @@ fun LanguagePickerScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(languages, key = { it.tag.ifEmpty { "sys_default" } }) { item ->
                     val isSelected = item.tag == selectedTag
@@ -138,15 +138,15 @@ fun LanguagePickerScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .minimumInteractiveComponentSize()
                             .clickable { onSelectLanguage(item.tag) }
                             .testTag("lang_option_${item.tag.ifEmpty { "default" }}"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) cs.primary.copy(alpha = 0.28f) else cs.surfaceVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) cs.primary.copy(alpha = 0.14f) else cs.surfaceContainerLow,
                         border = BorderStroke(
-                            1.dp,
-                            if (isSelected) cs.primary else cs.outline.copy(alpha = 0.45f),
+                            0.5.dp,
+                            if (isSelected) cs.primary else cs.outline.copy(alpha = 0.55f),
                         ),
                     ) {
                         Row(
@@ -157,8 +157,8 @@ fun LanguagePickerScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(cs.background.copy(alpha = 0.7f))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(cs.surfaceContainerHigh)
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Text(

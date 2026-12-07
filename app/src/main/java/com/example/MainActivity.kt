@@ -90,11 +90,13 @@ import com.example.display.AdaptiveRefreshRateManager
 import com.example.player.NexoPlaybackService
 import com.example.ui.components.AlbumArtwork
 import com.example.ui.components.AnimatedSplashOverlay
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.FeatureDiscoveryOverlay
 import com.example.ui.components.NexoBottomNavigation
 import com.example.ui.components.OnboardingOverviewOverlay
 import com.example.ui.components.StarryDarkFantasyBackdrop
 import com.example.ui.components.TrackEditorDialog
+import com.example.ui.components.UpdateReadyFallbackBanner
 import com.example.ui.components.formatDuration
 import com.example.ui.components.resolveActiveDiscoveryFeature
 import com.example.ui.screens.EqualizerScreen
@@ -106,6 +108,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LocalNexoIsDarkTheme
 import com.example.ui.theme.NexoMusicTheme
 import com.example.ui.viewmodel.MainViewModel
+import com.example.update.AppUpdateConfig
+import com.example.update.AppUpdateUiState
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -196,6 +200,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshInstallPermissionState()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -240,6 +249,9 @@ private fun NexoRootContent(
     val selectedPlaylistId by viewModel.selectedPlaylistId.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val suggestedLanguage by viewModel.suggestedLanguage.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val canInstallUnknownApps by viewModel.canInstallUnknownApps.collectAsStateWithLifecycle()
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -270,6 +282,12 @@ private fun NexoRootContent(
         viewModel.importAudioFiles(uris)
     }
 
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        viewModel.onUnknownSourcesPermissionResult()
+    }
+
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val notifGranted = ContextCompat.checkSelfPermission(
@@ -285,6 +303,15 @@ private fun NexoRootContent(
     LaunchedEffect(Unit) {
         viewModel.uiMessages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.installApkRequests.collect { apkFile ->
+            val launched = viewModel.updateManager.launchApkInstaller(apkFile)
+            if (!launched) {
+                viewModel.onInstallerLaunchFailed()
+            }
         }
     }
 
@@ -341,9 +368,9 @@ private fun NexoRootContent(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val navBarInsetDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    val bottomNavHeightDp = 64.dp + navBarInsetDp
+    val bottomNavHeightDp = 60.dp + navBarInsetDp
     val hasActiveTrack = playbackState.currentTrack != null
-    val scrollBottomPadding = bottomNavHeightDp + if (hasActiveTrack) 84.dp else 18.dp
+    val scrollBottomPadding = bottomNavHeightDp + if (hasActiveTrack) 78.dp else 18.dp
 
     val showOnboarding = discoveryState != null && discoveryState?.onboardingCompleted == false
     val isNowPlayingCollapsed by remember { derivedStateOf { expandProgress.value < 0.05f } }
@@ -364,7 +391,7 @@ private fun NexoRootContent(
         isEqualizerOpen = isEqualizerOpen,
         isLanguagePickerOpen = isLanguagePickerOpen,
         isSearchOpen = isSearchOpen,
-        hasModalOpen = suggestedLanguage != null && discoveryState?.onboardingCompleted == true,
+        hasModalOpen = (suggestedLanguage != null && discoveryState?.onboardingCompleted == true) || showUpdateDialog,
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -374,6 +401,26 @@ private fun NexoRootContent(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
+            AnimatedVisibility(
+                visible = updateState is AppUpdateUiState.ReadyToInstall &&
+                    !showUpdateDialog &&
+                    pagerState.currentPage != 2 &&
+                    !showOnboarding,
+            ) {
+                UpdateReadyFallbackBanner(
+                    updateState = updateState,
+                    onActionClick = {
+                        if (canInstallUnknownApps) {
+                            viewModel.installReadyUpdate()
+                        } else {
+                            unknownSourcesLauncher.launch(
+                                viewModel.updateManager.buildUnknownSourcesSettingsIntent()
+                            )
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = canSwipeTabs,
@@ -434,6 +481,8 @@ private fun NexoRootContent(
                         settings = settings,
                         shuffleEnabled = playbackState.shuffleEnabled,
                         repeatOption = playbackState.repeatOption,
+                        updateState = updateState,
+                        canInstallUnknownApps = canInstallUnknownApps,
                         listState = settingsListState,
                         bottomContentPadding = scrollBottomPadding,
                         onOpenSearch = { isSearchOpen = true },
@@ -445,6 +494,23 @@ private fun NexoRootContent(
                         onOpenLanguagePicker = { isLanguagePickerOpen = true },
                         onOpenEqualizer = { isEqualizerOpen = true },
                         onToggleAutoSkipOnError = { viewModel.setAutoSkipOnError(it) },
+                        onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                        onInstallOrGrantUpdate = {
+                            if (canInstallUnknownApps) {
+                                viewModel.installReadyUpdate()
+                            } else {
+                                unknownSourcesLauncher.launch(
+                                    viewModel.updateManager.buildUnknownSourcesSettingsIntent()
+                                )
+                            }
+                        },
+                        onToggleAutoUpdate = { viewModel.setAutoUpdateEnabled(it) },
+                        onToggleBetaUpdates = { viewModel.setIncludeBetaUpdates(it) },
+                        onRequestUnknownSourcesPermission = {
+                            unknownSourcesLauncher.launch(
+                                viewModel.updateManager.buildUnknownSourcesSettingsIntent()
+                            )
+                        },
                     )
                 }
             }
@@ -645,6 +711,30 @@ private fun NexoRootContent(
             )
         }
     }
+
+    if (showUpdateDialog && !showOnboarding) {
+        AppUpdateDialog(
+            updateState = updateState,
+            onDownloadAndInstall = { release -> viewModel.startUpdateDownload(release) },
+            onInstallNow = { viewModel.installReadyUpdate() },
+            onRequestUnknownSourcesPermission = {
+                unknownSourcesLauncher.launch(
+                    viewModel.updateManager.buildUnknownSourcesSettingsIntent()
+                )
+            },
+            onOpenReleasesPage = { url ->
+                runCatching {
+                    context.startActivity(
+                        viewModel.updateManager.openReleasesPageIntent(
+                            url ?: AppUpdateConfig.RELEASES_PAGE_URL
+                        )
+                    )
+                }
+            },
+            onSkipVersion = { tag -> viewModel.skipUpdateVersion(tag) },
+            onDismiss = { viewModel.dismissUpdateDialog() },
+        )
+    }
 }
 
 @Composable
@@ -665,15 +755,14 @@ private fun SearchOverlay(
     }
 
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalNexoIsDarkTheme.current
 
     Box(modifier = Modifier.fillMaxSize()) {
-        StarryDarkFantasyBackdrop()
+        com.example.ui.components.SpatialBackdrop()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
@@ -694,39 +783,35 @@ private fun SearchOverlay(
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                     placeholder = { Text(stringResource(R.string.search_songs_hint), color = cs.onSurfaceVariant) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = cs.onSurface,
                         unfocusedTextColor = cs.onSurface,
-                        focusedContainerColor = cs.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.90f),
-                        unfocusedContainerColor = cs.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.78f),
+                        focusedContainerColor = cs.surfaceContainerLow,
+                        unfocusedContainerColor = cs.surfaceContainerLow,
                         focusedBorderColor = cs.primary,
-                        unfocusedBorderColor = cs.outline.copy(alpha = 0.45f),
+                        unfocusedBorderColor = cs.outline.copy(alpha = 0.65f),
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("search_input_field"),
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             LazyColumn(
                 contentPadding = PaddingValues(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(results, key = { it.id }) { track ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onPlayTrack(track) },
-                        color = cs.surfaceVariant.copy(alpha = if (isDark) 0.52f else 0.85f),
-                        border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.35f)),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onPlayTrack(track) }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AlbumArtwork(track = track, modifier = Modifier.size(44.dp), cornerRadius = 11.dp)
+                            AlbumArtwork(track = track, modifier = Modifier.size(44.dp), cornerRadius = 8.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -737,7 +822,7 @@ private fun SearchOverlay(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${track.artist} • ${track.album}",
+                                    text = "${track.artist} · ${track.album}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -750,6 +835,7 @@ private fun SearchOverlay(
                                 color = cs.onSurfaceVariant,
                             )
                         }
+                        com.example.ui.components.HairlineDivider(startIndent = 62.dp)
                     }
                 }
             }
