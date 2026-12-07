@@ -4,22 +4,36 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.3.0",
-    "versionCode": 23,
-    "tag": "v1.3.0",
+    "versionName": "1.4.0",
+    "versionCode": 25,
+    "tag": "v1.4.0",
     "releaseDate": "2026-12-07",
     "status": "draft",
-    "releaseNotes": "Major audio & library upgrade: synced .lrc/embedded lyrics, Favorites & listening stats, Crossfade/Gapless/ReplayGain, interactive waveform seekbar & queue reordering, home screen widget, and JSON backup/restore."
+    "releaseNotes": "UX & Pro Listening upgrade: multi-select batch actions, Library sorting & Smart Playlists, Library Hygiene filters & Artist-Title tag split, MiniPlayer swipe & headset/Bluetooth controls, A-B loop, long-track resume, track-count sleep timer, monochrome visualizer, and shareable lyrics poster cards."
   },
   "beta": {
-    "versionName": "1.3.1-beta.1",
-    "versionCode": 24,
-    "tag": "v1.3.1-beta.1",
+    "versionName": "1.4.1-beta.1",
+    "versionCode": 26,
+    "tag": "v1.4.1-beta.1",
     "releaseDate": "2026-12-07",
     "status": "draft",
-    "releaseNotes": "Beta baseline synced with v1.3.0 audio, lyrics, waveform, widget, and backup upgrades."
+    "releaseNotes": "Beta baseline synced with v1.4.0 library batch/hygiene, headset controls, A-B loop, visualizer, and lyrics poster upgrades."
   },
   "history": [
+    {
+      "versionName": "1.4.0",
+      "versionCode": 25,
+      "channel": "stable",
+      "tag": "v1.4.0",
+      "releaseDate": "2026-12-07",
+      "notes": [
+        "Added long-press multi-select batch bar (Playlist, Queue, Favorite, Select All), persistent Library sorting (Recently Added, Title, Artist, Longest, Lossless/Hi-Res First), and Smart Playlists (Recently Added, Lossless & Hi-Res, Rediscover)",
+        "Added Library Hygiene settings to ignore short audio clips (0/15/30/60s) and hide/restore folders, plus smart \"Artist - Title\" splitting in the Track Editor",
+        "Added horizontal swipe gestures on MiniPlayer to skip Next/Previous, plus Pause on Unplug/Disconnect and Auto-Resume on Headset/Bluetooth Connect settings",
+        "Added A-B Loop playback in Now Playing, automatic resume-position memory for long tracks (>= 10 min), and Stop-After-N-Tracks (3 or 5 tracks) in Sleep Timer",
+        "Added Play-Policy-safe Monochrome Audio Visualizer bars synced to track PCM waveforms and Shareable Lyrics Poster Card PNG export (1080x1350)"
+      ]
+    },
     {
       "versionName": "1.3.0",
       "versionCode": 23,

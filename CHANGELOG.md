@@ -2,6 +2,14 @@
 
 ## Stable Releases
 
+### [1.4.0] (versionCode: 25) — STABLE — 2026-12-07
+- Tag: `v1.4.0`
+- Added long-press multi-select batch bar (Playlist, Queue, Favorite, Select All), persistent Library sorting (Recently Added, Title, Artist, Longest, Lossless/Hi-Res First), and Smart Playlists (Recently Added, Lossless & Hi-Res, Rediscover)
+- Added Library Hygiene settings to ignore short audio clips (0/15/30/60s) and hide/restore folders, plus smart "Artist - Title" splitting in the Track Editor
+- Added horizontal swipe gestures on MiniPlayer to skip Next/Previous, plus Pause on Unplug/Disconnect and Auto-Resume on Headset/Bluetooth Connect settings
+- Added A-B Loop playback in Now Playing, automatic resume-position memory for long tracks (>= 10 min), and Stop-After-N-Tracks (3 or 5 tracks) in Sleep Timer
+- Added Play-Policy-safe Monochrome Audio Visualizer bars synced to track PCM waveforms and Shareable Lyrics Poster Card PNG export (1080x1350)
+
 ### [1.3.0] (versionCode: 23) — STABLE — 2026-12-07
 - Tag: `v1.3.0`
 - Added synced .lrc, embedded (ID3v2 USLT, Vorbis LYRICS, MP4), SAF-imported, and manually editable lyrics with interactive tap-to-seek karaoke view in Now Playing
