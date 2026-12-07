@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AudioQualityOption
 import com.example.data.model.EqualizerState
+import com.example.data.model.LibrarySortOption
 import com.example.data.model.RepeatOption
 import com.example.data.model.ReverbPresetOption
 import com.example.data.model.parseEnumOrDefault
@@ -42,6 +43,13 @@ data class UserSettingsData(
     val gaplessEnabled: Boolean = true,
     val replayGainEnabled: Boolean = false,
     val waveformSeekbarEnabled: Boolean = true,
+    val librarySortOption: LibrarySortOption = LibrarySortOption.RECENTLY_ADDED,
+    val minTrackDurationSec: Int = 0,
+    val excludedFolders: Set<String> = emptySet(),
+    val pauseOnHeadsetDisconnect: Boolean = true,
+    val autoPlayOnHeadsetConnect: Boolean = false,
+    val rememberLongTrackPosition: Boolean = true,
+    val visualizerEnabled: Boolean = true,
 )
 
 @Immutable
@@ -88,6 +96,13 @@ class PreferencesRepository(private val context: Context) {
         val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
         val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
         val WAVEFORM_SEEKBAR_ENABLED = booleanPreferencesKey("waveform_seekbar_enabled")
+        val LIBRARY_SORT_OPTION = stringPreferencesKey("library_sort_option")
+        val MIN_TRACK_DURATION_SEC = intPreferencesKey("min_track_duration_sec")
+        val EXCLUDED_FOLDERS = stringPreferencesKey("excluded_folders")
+        val PAUSE_ON_HEADSET_DISCONNECT = booleanPreferencesKey("pause_on_headset_disconnect")
+        val AUTO_PLAY_ON_HEADSET_CONNECT = booleanPreferencesKey("auto_play_on_headset_connect")
+        val REMEMBER_LONG_TRACK_POSITION = booleanPreferencesKey("remember_long_track_position")
+        val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
 
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
@@ -130,6 +145,21 @@ class PreferencesRepository(private val context: Context) {
             gaplessEnabled = prefs[Keys.GAPLESS_ENABLED] ?: true,
             replayGainEnabled = prefs[Keys.REPLAY_GAIN_ENABLED] ?: false,
             waveformSeekbarEnabled = prefs[Keys.WAVEFORM_SEEKBAR_ENABLED] ?: true,
+            librarySortOption = parseEnumOrDefault(
+                prefs[Keys.LIBRARY_SORT_OPTION],
+                LibrarySortOption.RECENTLY_ADDED,
+            ),
+            minTrackDurationSec = (prefs[Keys.MIN_TRACK_DURATION_SEC] ?: 0).coerceIn(0, 600),
+            excludedFolders = prefs[Keys.EXCLUDED_FOLDERS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet(),
+            pauseOnHeadsetDisconnect = prefs[Keys.PAUSE_ON_HEADSET_DISCONNECT] ?: true,
+            autoPlayOnHeadsetConnect = prefs[Keys.AUTO_PLAY_ON_HEADSET_CONNECT] ?: false,
+            rememberLongTrackPosition = prefs[Keys.REMEMBER_LONG_TRACK_POSITION] ?: true,
+            visualizerEnabled = prefs[Keys.VISUALIZER_ENABLED] ?: true,
         )
     }
 
@@ -245,6 +275,57 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setWaveformSeekbarEnabled(enabled: Boolean) {
         context.nexoDataStore.edit { it[Keys.WAVEFORM_SEEKBAR_ENABLED] = enabled }
+    }
+
+    suspend fun setLibrarySortOption(option: LibrarySortOption) {
+        context.nexoDataStore.edit { it[Keys.LIBRARY_SORT_OPTION] = option.name }
+    }
+
+    suspend fun setMinTrackDurationSec(seconds: Int) {
+        context.nexoDataStore.edit { it[Keys.MIN_TRACK_DURATION_SEC] = seconds.coerceIn(0, 600) }
+    }
+
+    suspend fun excludeFolder(folderName: String) {
+        val clean = folderName.trim()
+        if (clean.isEmpty()) return
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.EXCLUDED_FOLDERS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            current.add(clean)
+            prefs[Keys.EXCLUDED_FOLDERS] = current.joinToString("|")
+        }
+    }
+
+    suspend fun unhideFolder(folderName: String) {
+        val clean = folderName.trim()
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.EXCLUDED_FOLDERS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && it != clean }
+                ?: emptyList()
+            prefs[Keys.EXCLUDED_FOLDERS] = current.joinToString("|")
+        }
+    }
+
+    suspend fun setPauseOnHeadsetDisconnect(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.PAUSE_ON_HEADSET_DISCONNECT] = enabled }
+    }
+
+    suspend fun setAutoPlayOnHeadsetConnect(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.AUTO_PLAY_ON_HEADSET_CONNECT] = enabled }
+    }
+
+    suspend fun setRememberLongTrackPosition(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.REMEMBER_LONG_TRACK_POSITION] = enabled }
+    }
+
+    suspend fun setVisualizerEnabled(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.VISUALIZER_ENABLED] = enabled }
     }
 
     suspend fun saveEqualizerState(state: EqualizerState) {

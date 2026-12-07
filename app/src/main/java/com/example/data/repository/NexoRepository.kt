@@ -26,6 +26,7 @@ import com.example.data.model.AudioFormats
 import com.example.data.model.AudioQualityOption
 import com.example.data.model.EqPreset
 import com.example.data.model.EqualizerState
+import com.example.data.model.LibrarySortOption
 import com.example.data.model.Playlist
 import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.RepeatOption
@@ -274,6 +275,7 @@ class NexoRepository(context: Context) {
                 playCount = (existing?.playCount ?: 0) + 1,
                 totalListenMs = existing?.totalListenMs ?: 0L,
                 lastPlayedAt = now,
+                lastPositionMs = existing?.lastPositionMs ?: 0L,
             )
         )
     }
@@ -288,8 +290,32 @@ class NexoRepository(context: Context) {
                 playCount = existing?.playCount ?: 1,
                 totalListenMs = (existing?.totalListenMs ?: 0L) + deltaMs,
                 lastPlayedAt = now,
+                lastPositionMs = existing?.lastPositionMs ?: 0L,
             )
         )
+    }
+
+    suspend fun saveTrackLastPosition(trackId: String, positionMs: Long) {
+        if (trackId.isBlank()) return
+        val now = System.currentTimeMillis()
+        val cleanPos = positionMs.coerceAtLeast(0L)
+        val updated = db.trackPlayStatsDao().updateLastPosition(trackId, cleanPos, now)
+        if (updated == 0) {
+            db.trackPlayStatsDao().upsert(
+                TrackPlayStatsEntity(
+                    trackId = trackId,
+                    playCount = 0,
+                    totalListenMs = 0L,
+                    lastPlayedAt = now,
+                    lastPositionMs = cleanPos,
+                )
+            )
+        }
+    }
+
+    suspend fun getTrackLastPosition(trackId: String): Long {
+        if (trackId.isBlank()) return 0L
+        return db.trackPlayStatsDao().getById(trackId)?.lastPositionMs ?: 0L
     }
 
     suspend fun toggleFavorite(trackId: String): Boolean {
@@ -344,6 +370,19 @@ class NexoRepository(context: Context) {
         db.playlistDao().addTrackToPlaylist(PlaylistTrackCrossRef(playlistId, trackId))
     }
 
+    suspend fun addTracksToPlaylist(playlistId: Long, trackIds: Collection<String>) {
+        trackIds.forEach { trackId ->
+            db.playlistDao().addTrackToPlaylist(PlaylistTrackCrossRef(playlistId, trackId))
+        }
+    }
+
+    suspend fun addFavorites(trackIds: Collection<String>) {
+        val now = System.currentTimeMillis()
+        trackIds.forEach { trackId ->
+            db.favoriteTrackDao().addFavorite(FavoriteTrackEntity(trackId = trackId, favoritedAt = now))
+        }
+    }
+
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: String) {
         db.playlistDao().removeTrackFromPlaylist(playlistId, trackId)
     }
@@ -392,6 +431,14 @@ class NexoRepository(context: Context) {
     suspend fun setGaplessEnabled(enabled: Boolean) = prefs.setGaplessEnabled(enabled)
     suspend fun setReplayGainEnabled(enabled: Boolean) = prefs.setReplayGainEnabled(enabled)
     suspend fun setWaveformSeekbarEnabled(enabled: Boolean) = prefs.setWaveformSeekbarEnabled(enabled)
+    suspend fun setLibrarySortOption(option: LibrarySortOption) = prefs.setLibrarySortOption(option)
+    suspend fun setMinTrackDurationSec(seconds: Int) = prefs.setMinTrackDurationSec(seconds)
+    suspend fun excludeFolder(folderName: String) = prefs.excludeFolder(folderName)
+    suspend fun unhideFolder(folderName: String) = prefs.unhideFolder(folderName)
+    suspend fun setPauseOnHeadsetDisconnect(enabled: Boolean) = prefs.setPauseOnHeadsetDisconnect(enabled)
+    suspend fun setAutoPlayOnHeadsetConnect(enabled: Boolean) = prefs.setAutoPlayOnHeadsetConnect(enabled)
+    suspend fun setRememberLongTrackPosition(enabled: Boolean) = prefs.setRememberLongTrackPosition(enabled)
+    suspend fun setVisualizerEnabled(enabled: Boolean) = prefs.setVisualizerEnabled(enabled)
     suspend fun saveEqualizerState(state: EqualizerState) = prefs.saveEqualizerState(state)
     suspend fun getPlaybackSnapshot(): PlaybackSnapshot = prefs.getPlaybackSnapshot()
     suspend fun savePlaybackSnapshot(trackId: String?, positionMs: Long, queueIds: List<String>) =

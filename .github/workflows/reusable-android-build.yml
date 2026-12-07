@@ -11,6 +11,11 @@ on:
         description: "Build type (debug or release)"
         required: true
         type: string
+      distribution:
+        description: "Distribution target (github or play)"
+        required: false
+        default: "github"
+        type: string
     outputs:
       version_name:
         description: "Resolved app versionName"
@@ -145,11 +150,22 @@ jobs:
 
       - name: Build Android artifact
         run: |
+          DIST="${{ inputs.distribution || 'github' }}"
           if [ "${{ inputs.build_type }}" = "release" ]; then
-            ./gradlew :app:assembleRelease -Pchannel=${{ inputs.channel }}
+            ./gradlew :app:assembleRelease -Pchannel=${{ inputs.channel }} -Pdistribution="$DIST"
+            if [ "$DIST" = "play" ]; then
+              ./gradlew :app:bundleRelease -Pchannel=${{ inputs.channel }} -Pdistribution="$DIST"
+            fi
           else
-            ./gradlew :app:assembleDebug -Pchannel=${{ inputs.channel }}
+            ./gradlew :app:assembleDebug -Pchannel=${{ inputs.channel }} -Pdistribution="$DIST"
           fi
+
+      - name: Verify merged manifest compliance
+        run: |
+          DIST="${{ inputs.distribution || 'github' }}"
+          BUILD_TYPE="${{ inputs.build_type }}"
+          MERGED="app/build/intermediates/merged_manifests/${BUILD_TYPE}/process${BUILD_TYPE^}Manifest/AndroidManifest.xml"
+          python3 scripts/ci/play_compliance_check.py --distribution "$DIST" --merged-manifest "$MERGED"
 
       - name: Upload build artifact and provenance
         uses: actions/upload-artifact@v4
@@ -157,5 +173,6 @@ jobs:
           name: nexo-music-${{ inputs.channel }}-${{ inputs.build_type }}-${{ steps.meta.outputs.version_name }}
           path: |
             app/build/outputs/apk/**/*.apk
+            app/build/outputs/bundle/**/*.aab
             build/provenance/provenance.json
           if-no-files-found: error

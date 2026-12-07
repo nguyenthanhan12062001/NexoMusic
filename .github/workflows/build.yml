@@ -19,6 +19,14 @@ on:
         options:
           - debug
           - release
+      distribution:
+        description: "Target distribution (github with auto-update, or play for Google Play Store)"
+        required: true
+        default: "github"
+        type: choice
+        options:
+          - github
+          - play
 
 permissions:
   contents: read
@@ -30,3 +38,4 @@ jobs:
     with:
       channel: ${{ inputs.channel || 'stable' }}
       build_type: ${{ inputs.build_type || 'debug' }}
+      distribution: ${{ inputs.distribution || 'github' }}

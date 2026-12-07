@@ -308,4 +308,75 @@
     <string name="msg_backup_imported">Restored %1$d playlists &amp; %2$d favorites</string>
     <string name="msg_backup_failed">Could not process backup file.</string>
     <string name="widget_description">Quick playback controls and current track info for Nexo Music</string>
+
+    <!-- Privacy & Data Safety -->
+    <string name="settings_privacy_title">Privacy &amp; Data Safety</string>
+    <string name="settings_privacy_sub">Local-first processing with zero tracking or data collection</string>
+    <string name="privacy_dialog_title">Privacy &amp; Data Safety</string>
+    <string name="privacy_dialog_body_offline">Nexo Music runs completely offline.\n\n• Your audio files, playlists, favorites, listening stats, equalizer presets, lyrics, and JSON backups stay exclusively on your device.\n• No personal information, analytics, telemetry, or crash logs are collected or transmitted.\n• You can export or delete your local app data at any time.</string>
+    <string name="privacy_dialog_body_github">Nexo Music processes your music library locally on your device.\n\n• Your audio files, playlists, favorites, listening stats, equalizer presets, lyrics, and JSON backups never leave your device.\n• No personal information, analytics, or tracking data is collected.\n• Network access is used solely to check public GitHub Releases when updates are enabled.</string>
+    <string name="action_understood">Understood</string>
+
+    <!-- Sorting, Multi-Select & Smart Playlists -->
+    <string name="sort_by">Sort by</string>
+    <string name="sort_recently_added">Recently Added</string>
+    <string name="sort_title_az">Title (A–Z)</string>
+    <string name="sort_artist_az">Artist (A–Z)</string>
+    <string name="sort_duration_longest">Longest Duration</string>
+    <string name="sort_format_hires">Lossless &amp; Hi-Res First</string>
+
+    <string name="batch_selected_count">%1$d selected</string>
+    <string name="batch_select_all">Select all</string>
+    <string name="batch_clear_selection">Clear</string>
+    <string name="batch_add_to_playlist">Playlist</string>
+    <string name="batch_add_to_queue">Queue</string>
+    <string name="batch_favorite_all">Favorite</string>
+    <string name="msg_batch_added_playlist">Added %1$d song(s) to \"%2$s\"</string>
+    <string name="msg_batch_added_queue">Added %1$d song(s) to queue</string>
+    <string name="msg_batch_favorited">Saved %1$d song(s) to Favorites</string>
+
+    <string name="smart_playlists_section">Smart Playlists</string>
+    <string name="smart_pl_recently_added">Recently Added</string>
+    <string name="smart_pl_recently_added_sub">Newest local tracks in your library</string>
+    <string name="smart_pl_lossless">Lossless &amp; Hi-Res</string>
+    <string name="smart_pl_lossless_sub">FLAC, WAV, ALAC, AIFF &amp; OPUS audio</string>
+    <string name="smart_pl_unplayed">Rediscover</string>
+    <string name="smart_pl_unplayed_sub">Tracks you haven\'t played yet</string>
+
+    <!-- Library Hygiene & Smart Tag Split -->
+    <string name="action_hide_folder">Hide folder</string>
+    <string name="msg_folder_hidden">Hidden folder \"%1$s\"</string>
+    <string name="settings_section_hygiene">Library Hygiene</string>
+    <string name="settings_min_duration_title">Ignore short audio files</string>
+    <string name="settings_min_duration_off">Disabled (show all lengths)</string>
+    <string name="settings_min_duration_fmt">Hide tracks under %1$ds</string>
+    <string name="settings_hidden_folders_title">Hidden folders</string>
+    <string name="settings_hidden_folders_none">No hidden folders</string>
+    <string name="settings_hidden_folders_count">%1$d hidden • Tap to restore</string>
+    <string name="action_restore_folder">Restore</string>
+    <string name="editor_split_artist_title">Split \"Artist - Title\"</string>
+
+    <!-- Headset, Long-Track Resume, Visualizer, A-B Loop & Track Sleep -->
+    <string name="settings_pause_unplug_title">Pause on unplug / disconnect</string>
+    <string name="settings_pause_unplug_sub">Pause playback when wired or Bluetooth audio disconnects</string>
+    <string name="settings_autoplay_connect_title">Auto-resume on headset connect</string>
+    <string name="settings_autoplay_connect_sub">Resume paused playback when headphones or Bluetooth connect</string>
+    <string name="settings_resume_long_title">Remember position for long tracks</string>
+    <string name="settings_resume_long_sub">Resume podcasts, mixes, and tracks ≥ 10 min where you left off</string>
+    <string name="settings_visualizer_title">Monochrome audio visualizer</string>
+    <string name="settings_visualizer_sub">Show animated waveform bars synced to the track in Now Playing</string>
+    <string name="msg_resumed_position">Resumed from %1$s</string>
+
+    <string name="now_playing_ab_loop">A-B Loop</string>
+    <string name="ab_loop_set_a">A %1$s → Tap for B</string>
+    <string name="ab_loop_active_fmt">A %1$s – B %2$s</string>
+    <string name="sleep_timer_tracks_fmt">After %1$d tracks</string>
+    <string name="sleep_timer_tracks_remaining_fmt">%1$d track(s) remaining</string>
+
+    <!-- Shareable Lyrics Poster Card -->
+    <string name="lyrics_share_card">Share Lyrics Card</string>
+    <string name="lyrics_card_picker_title">Create Lyrics Poster Card</string>
+    <string name="lyrics_card_picker_sub">Select up to 6 lines to export as a high-res image</string>
+    <string name="lyrics_card_share_btn">Share Poster</string>
+    <string name="msg_lyrics_card_error">Could not generate lyrics card.</string>
 </resources>

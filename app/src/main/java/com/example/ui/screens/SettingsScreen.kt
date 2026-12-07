@@ -22,20 +22,27 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BlurLinear
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HeadsetOff
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +111,12 @@ fun SettingsScreen(
     onToggleGapless: (Boolean) -> Unit = {},
     onToggleReplayGain: (Boolean) -> Unit = {},
     onToggleWaveformSeekbar: (Boolean) -> Unit = {},
+    onSetMinTrackDurationSec: (Int) -> Unit = {},
+    onUnhideFolder: (String) -> Unit = {},
+    onTogglePauseOnHeadsetDisconnect: (Boolean) -> Unit = {},
+    onToggleAutoPlayOnHeadsetConnect: (Boolean) -> Unit = {},
+    onToggleRememberLongTrackPosition: (Boolean) -> Unit = {},
+    onToggleVisualizer: (Boolean) -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -113,6 +126,9 @@ fun SettingsScreen(
     var showRepeatDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showCrossfadeDialog by remember { mutableStateOf(false) }
+    var showMinDurationDialog by remember { mutableStateOf(false) }
+    var showHiddenFoldersDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         SpatialBackdrop()
@@ -180,6 +196,64 @@ fun SettingsScreen(
                         onCheckedChange = onToggleAutoSkipOnError,
                         modifier = Modifier.testTag("settings_auto_skip_row"),
                     )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.HeadsetOff,
+                        title = stringResource(R.string.settings_pause_unplug_title),
+                        subtitle = stringResource(R.string.settings_pause_unplug_sub),
+                        checked = settings.pauseOnHeadsetDisconnect,
+                        onCheckedChange = onTogglePauseOnHeadsetDisconnect,
+                        modifier = Modifier.testTag("settings_pause_unplug_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.BluetoothAudio,
+                        title = stringResource(R.string.settings_autoplay_connect_title),
+                        subtitle = stringResource(R.string.settings_autoplay_connect_sub),
+                        checked = settings.autoPlayOnHeadsetConnect,
+                        onCheckedChange = onToggleAutoPlayOnHeadsetConnect,
+                        modifier = Modifier.testTag("settings_autoplay_connect_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.BookmarkAdded,
+                        title = stringResource(R.string.settings_resume_long_title),
+                        subtitle = stringResource(R.string.settings_resume_long_sub),
+                        checked = settings.rememberLongTrackPosition,
+                        onCheckedChange = onToggleRememberLongTrackPosition,
+                        modifier = Modifier.testTag("settings_resume_long_row"),
+                    )
+                }
+            }
+
+            // Library Hygiene
+            item {
+                val minDurLabel = if (settings.minTrackDurationSec <= 0) {
+                    stringResource(R.string.settings_min_duration_off)
+                } else {
+                    stringResource(R.string.settings_min_duration_fmt, settings.minTrackDurationSec)
+                }
+                val hiddenLabel = if (settings.excludedFolders.isEmpty()) {
+                    stringResource(R.string.settings_hidden_folders_none)
+                } else {
+                    stringResource(R.string.settings_hidden_folders_count, settings.excludedFolders.size)
+                }
+                SettingsGroup(title = stringResource(R.string.settings_section_hygiene)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.FilterList,
+                        title = stringResource(R.string.settings_min_duration_title),
+                        subtitle = minDurLabel,
+                        onClick = { showMinDurationDialog = true },
+                        modifier = Modifier.testTag("settings_min_duration_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.FolderOff,
+                        title = stringResource(R.string.settings_hidden_folders_title),
+                        subtitle = hiddenLabel,
+                        onClick = { showHiddenFoldersDialog = true },
+                        modifier = Modifier.testTag("settings_hidden_folders_row"),
+                    )
                 }
             }
 
@@ -233,6 +307,15 @@ fun SettingsScreen(
                         checked = settings.waveformSeekbarEnabled,
                         onCheckedChange = onToggleWaveformSeekbar,
                         modifier = Modifier.testTag("settings_waveform_row"),
+                    )
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Waves,
+                        title = stringResource(R.string.settings_visualizer_title),
+                        subtitle = stringResource(R.string.settings_visualizer_sub),
+                        checked = settings.visualizerEnabled,
+                        onCheckedChange = onToggleVisualizer,
+                        modifier = Modifier.testTag("settings_visualizer_row"),
                     )
                 }
             }
@@ -320,8 +403,9 @@ fun SettingsScreen(
                 }
             }
 
-            // App Updates (GitHub Releases)
-            item {
+            // App Updates (GitHub Releases — omitted in Play Store distribution)
+            if (BuildConfig.SELF_UPDATE_ENABLED) {
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (updateState is AppUpdateUiState.ReadyToInstall) {
                         UpdateReadyFallbackBanner(
@@ -408,8 +492,9 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            // About Section
+            // About & Privacy Section
             item {
                 SettingsGroup(title = stringResource(R.string.settings_section_about)) {
                     Column(
@@ -444,6 +529,14 @@ fun SettingsScreen(
                             color = cs.primary,
                         )
                     }
+                    HairlineDivider(startIndent = 60.dp, modifier = Modifier.padding(end = 16.dp))
+                    SettingsNavigationRow(
+                        icon = Icons.Rounded.Shield,
+                        title = stringResource(R.string.settings_privacy_title),
+                        subtitle = stringResource(R.string.settings_privacy_sub),
+                        onClick = { showPrivacyDialog = true },
+                        modifier = Modifier.testTag("settings_privacy_row"),
+                    )
                 }
             }
         }
@@ -518,6 +611,102 @@ fun SettingsScreen(
                 onSetCrossfadeSeconds(it)
             },
             onDismiss = { showCrossfadeDialog = false },
+        )
+    }
+
+    if (showMinDurationDialog) {
+        OptionChooserDialog(
+            title = stringResource(R.string.settings_min_duration_title),
+            options = listOf(0, 15, 30, 60).map { sec ->
+                sec to if (sec == 0) {
+                    stringResource(R.string.settings_min_duration_off)
+                } else {
+                    stringResource(R.string.settings_min_duration_fmt, sec)
+                }
+            },
+            selected = settings.minTrackDurationSec,
+            onSelect = {
+                showMinDurationDialog = false
+                onSetMinTrackDurationSec(it)
+            },
+            onDismiss = { showMinDurationDialog = false },
+        )
+    }
+
+    if (showHiddenFoldersDialog) {
+        val sortedFolders = remember(settings.excludedFolders) {
+            settings.excludedFolders.sorted()
+        }
+        AlertDialog(
+            onDismissRequest = { showHiddenFoldersDialog = false },
+            containerColor = cs.surface,
+            title = { Text(stringResource(R.string.settings_hidden_folders_title), color = cs.onSurface) },
+            text = {
+                if (sortedFolders.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_hidden_folders_none),
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sortedFolders.forEach { folder ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = folder,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                TextButton(
+                                    onClick = { onUnhideFolder(folder) },
+                                    modifier = Modifier.testTag("unhide_folder_$folder"),
+                                ) {
+                                    Text(stringResource(R.string.action_restore_folder), color = cs.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHiddenFoldersDialog = false }) {
+                    Text(stringResource(R.string.action_close), color = cs.primary)
+                }
+            },
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = cs.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.privacy_dialog_title),
+                    color = cs.onSurface,
+                )
+            },
+            text = {
+                Text(
+                    text = if (BuildConfig.SELF_UPDATE_ENABLED) {
+                        stringResource(R.string.privacy_dialog_body_github)
+                    } else {
+                        stringResource(R.string.privacy_dialog_body_offline)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text(stringResource(R.string.action_understood), color = cs.primary)
+                }
+            },
         )
     }
 }

@@ -16,11 +16,14 @@ import com.example.data.model.AudioQualityOption
 import com.example.data.model.BuiltInEqPresets
 import com.example.data.model.EqPreset
 import com.example.data.model.EqualizerState
+import com.example.data.model.LibrarySortOption
 import com.example.data.model.Playlist
 import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.RepeatOption
 import com.example.data.model.ReverbPresetOption
 import com.example.data.model.Track
+import com.example.data.model.filterLibraryTracks
+import com.example.data.model.sortTracks
 import com.example.localization.AppLanguageOption
 import com.example.localization.LanguageManager
 import com.example.lyrics.LyricsLoader
@@ -28,6 +31,7 @@ import com.example.lyrics.ParsedLyrics
 import com.example.player.PlaybackUiState
 import com.example.player.WaveformExtractor
 import com.example.player.WaveformFallback
+import com.example.ui.components.formatDuration
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateUiState
 import com.example.update.GitHubReleaseUpdate
@@ -110,7 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var updateJob: Job? = null
 
-    val allTracks: StateFlow<List<Track>> = repository.allTracksFlow.stateIn(
+    private val repositoryTracks: StateFlow<List<Track>> = repository.allTracksFlow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         emptyList(),
@@ -126,6 +130,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         UserSettingsData(),
+    )
+
+    val allTracks: StateFlow<List<Track>> = combine(
+        repositoryTracks,
+        settings,
+    ) { tracks, s ->
+        sortTracks(
+            tracks = filterLibraryTracks(
+                tracks = tracks,
+                minDurationSec = s.minTrackDurationSec,
+                excludedFolders = s.excludedFolders,
+            ),
+            sortOption = s.librarySortOption,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList(),
     )
 
     val discoveryState: StateFlow<OnboardingDiscoveryState?> = repository.onboardingDiscoveryFlow.stateIn(
@@ -258,9 +280,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingExternalUri: Uri? = null
 
     init {
-        // Keep PlaybackController catalog synchronized whenever imported/device tracks change later
+        // Keep PlaybackController catalog synchronized with unfiltered tracks whenever library changes
         viewModelScope.launch {
-            allTracks.collect { tracks ->
+            repositoryTracks.collect { tracks ->
                 if (tracks.isNotEmpty() && _isAppReady.value) {
                     controller.updateCatalog(tracks)
                 }
@@ -274,6 +296,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         crossfadeSeconds = s.crossfadeSeconds,
                         gaplessEnabled = s.gaplessEnabled,
                         replayGainEnabled = s.replayGainEnabled,
+                    )
+                    controller.syncDeviceAudioBehavior(
+                        pauseOnUnplug = s.pauseOnHeadsetDisconnect,
+                        autoPlayOnConnect = s.autoPlayOnHeadsetConnect,
                     )
                 }
             }
@@ -345,7 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 playExternalUriNow(uri)
             }
 
-            if (initialSettings.autoUpdateEnabled) {
+            if (BuildConfig.SELF_UPDATE_ENABLED && initialSettings.autoUpdateEnabled) {
                 checkForUpdates(manual = false)
             }
         }
@@ -383,6 +409,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             gaplessEnabled = settings.gaplessEnabled,
             replayGainEnabled = settings.replayGainEnabled,
         )
+        controller.syncDeviceAudioBehavior(
+            pauseOnUnplug = settings.pauseOnHeadsetDisconnect,
+            autoPlayOnConnect = settings.autoPlayOnHeadsetConnect,
+        )
     }
 
     fun scanDeviceLibrary() {
@@ -405,7 +435,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun observePlaylistTracks(playlistId: Long) = combine(
         repository.observePlaylistTrackIds(playlistId),
-        allTracks,
+        repositoryTracks,
     ) { ids, tracks ->
         val map = tracks.associateBy { it.id }
         ids.mapNotNull { map[it] }
@@ -430,7 +460,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 listOf(track) + contextQueue
             }
             val idx = queueToUse.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-            controller.playQueue(queueToUse, idx)
+            val resumePosMs = if (settings.value.rememberLongTrackPosition && track.durationMs >= 600_000L) {
+                val saved = withContext(Dispatchers.IO) { repository.getTrackLastPosition(track.id) }
+                if (saved in 5_000L until (track.durationMs - 10_000L)) saved else 0L
+            } else {
+                0L
+            }
+            controller.playQueue(queueToUse, idx, startPositionMs = resumePosMs)
+            if (resumePosMs > 0L) {
+                _uiMessages.tryEmit(
+                    nexoApp.getString(R.string.msg_resumed_position, formatDuration(resumePosMs))
+                )
+            }
         }
     }
 
@@ -442,6 +483,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addToQueueEnd(track: Track) {
         controller.addToQueueEnd(track)
         _uiMessages.tryEmit(nexoApp.getString(R.string.msg_added_to_queue, track.title))
+    }
+    fun addTracksToQueue(tracksToAdd: List<Track>) {
+        if (tracksToAdd.isEmpty()) return
+        controller.addAllToQueueEnd(tracksToAdd)
+        _uiMessages.tryEmit(nexoApp.getString(R.string.msg_batch_added_queue, tracksToAdd.size))
     }
     fun moveQueueItem(fromIndex: Int, toIndex: Int) = controller.moveQueueItem(fromIndex, toIndex)
     fun removeQueueItem(index: Int) = controller.removeQueueItem(index)
@@ -455,8 +501,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setPlaybackSpeed(speed: Float) = controller.setPlaybackSpeed(speed)
     fun setSleepTimer(minutes: Int, endOfTrack: Boolean, fadeOut: Boolean) =
         controller.setSleepTimer(minutes, endOfTrack, fadeOut)
+    fun setSleepTimerTracks(trackCount: Int, fadeOut: Boolean) =
+        controller.setSleepTimerTracks(trackCount, fadeOut)
     fun cancelSleepTimer() = controller.cancelSleepTimer()
+    fun cycleAbLoop() = controller.cycleAbLoop()
     fun dismissPlaybackError() = controller.dismissPlaybackError()
+    fun notifyMessage(resId: Int) {
+        _uiMessages.tryEmit(nexoApp.getString(resId))
+    }
 
     fun toggleFavorite(trackId: String) {
         viewModelScope.launch { repository.toggleFavorite(trackId) }
@@ -504,9 +556,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setWaveformSeekbarEnabled(enabled) }
     }
 
+    fun setLibrarySortOption(option: LibrarySortOption) {
+        viewModelScope.launch { repository.setLibrarySortOption(option) }
+    }
+
+    fun setMinTrackDurationSec(seconds: Int) {
+        viewModelScope.launch { repository.setMinTrackDurationSec(seconds) }
+    }
+
+    fun excludeFolder(folderName: String) {
+        viewModelScope.launch {
+            repository.excludeFolder(folderName)
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_folder_hidden, folderName))
+        }
+    }
+
+    fun unhideFolder(folderName: String) {
+        viewModelScope.launch { repository.unhideFolder(folderName) }
+    }
+
+    fun setPauseOnHeadsetDisconnect(enabled: Boolean) {
+        viewModelScope.launch { repository.setPauseOnHeadsetDisconnect(enabled) }
+    }
+
+    fun setAutoPlayOnHeadsetConnect(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoPlayOnHeadsetConnect(enabled) }
+    }
+
+    fun setRememberLongTrackPosition(enabled: Boolean) {
+        viewModelScope.launch { repository.setRememberLongTrackPosition(enabled) }
+    }
+
+    fun setVisualizerEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setVisualizerEnabled(enabled) }
+    }
+
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
-            val result = repository.exportBackup(uri, allTracks.value)
+            val result = repository.exportBackup(uri, repositoryTracks.value)
             result.fold(
                 onSuccess = {
                     _uiMessages.tryEmit(nexoApp.getString(R.string.msg_backup_exported))
@@ -520,7 +607,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun importBackup(uri: Uri) {
         viewModelScope.launch {
-            val result = repository.importBackup(uri, allTracks.value)
+            val result = repository.importBackup(uri, repositoryTracks.value)
             result.fold(
                 onSuccess = { summary ->
                     _uiMessages.tryEmit(
@@ -550,7 +637,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val track = repository.openExternalAudioUri(uri)
             if (track != null) {
-                val baseQueue = allTracks.value.filter { it.id != track.id }
+                val baseQueue = repositoryTracks.value.filter { it.id != track.id }
                 controller.playQueue(listOf(track) + baseQueue, 0)
                 _openNowPlayingRequests.tryEmit(Unit)
             } else {
@@ -572,6 +659,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshInstallPermissionState() {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) {
+            _canInstallUnknownApps.value = false
+            return
+        }
         val granted = updateManager.canInstallUnknownApps()
         _canInstallUnknownApps.value = granted
         val current = _updateState.value
@@ -581,6 +672,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkForUpdates(manual: Boolean = true) {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         val activeState = _updateState.value
         if (activeState is AppUpdateUiState.Checking || activeState is AppUpdateUiState.Downloading) {
             if (manual) _showUpdateDialog.value = true
@@ -663,6 +755,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startUpdateDownload(release: GitHubReleaseUpdate) {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         if (!updateManager.isNetworkConnected()) {
             val msg = nexoApp.getString(R.string.msg_update_no_internet)
             _updateState.value = AppUpdateUiState.Error(msg, manual = true, release = release)
@@ -735,6 +828,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun installReadyUpdate() {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         val state = _updateState.value
         val canInstall = updateManager.canInstallUnknownApps()
         _canInstallUnknownApps.value = canInstall
@@ -752,6 +846,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onUnknownSourcesPermissionResult() {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         val granted = updateManager.canInstallUnknownApps()
         _canInstallUnknownApps.value = granted
         when (val state = _updateState.value) {
@@ -936,6 +1031,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.addTrackToPlaylist(playlist.id, trackId)
             _uiMessages.tryEmit(nexoApp.getString(R.string.msg_added_to_playlist, playlist.name))
+        }
+    }
+
+    fun addTracksToPlaylist(playlist: Playlist, trackIds: Collection<String>) {
+        if (trackIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.addTracksToPlaylist(playlist.id, trackIds)
+            _uiMessages.tryEmit(
+                nexoApp.getString(R.string.msg_batch_added_playlist, trackIds.size, playlist.name)
+            )
+        }
+    }
+
+    fun favoriteTracksBatch(trackIds: Collection<String>) {
+        if (trackIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.addFavorites(trackIds)
+            _uiMessages.tryEmit(nexoApp.getString(R.string.msg_batch_favorited, trackIds.size))
         }
     }
 

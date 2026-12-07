@@ -25,10 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,10 +52,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +67,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.Playlist
 import com.example.data.model.PlaylistArtworkType
+import com.example.data.model.SmartPlaylistType
 import com.example.data.model.Track
+import com.example.data.model.isHiResOrLosslessFormat
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PlaylistArtworkBadge
 import com.example.ui.components.SearchActionButton
@@ -88,13 +96,19 @@ fun PlaylistScreen(
     onRemoveTrackFromPlaylist: (Long, String) -> Unit,
     onEditTrack: (Track) -> Unit = {},
     favoriteTrackIds: Set<String> = emptySet(),
+    trackPlayCounts: Map<String, Int> = emptyMap(),
     onToggleFavorite: (String) -> Unit = {},
     onPlayNext: (Track) -> Unit = {},
     onAddToQueue: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var selectedSmartType by rememberSaveable { mutableStateOf<SmartPlaylistType?>(null) }
+
     if (selectedPlaylistId != null) {
         BackHandler { onSelectPlaylist(null) }
+    }
+    if (selectedSmartType != null) {
+        BackHandler { selectedSmartType = null }
     }
 
     val cs = MaterialTheme.colorScheme
@@ -102,13 +116,48 @@ fun PlaylistScreen(
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
 
+    val recentlyAddedSmartTracks = remember(allTracks) {
+        val local = allTracks.filter { !it.isBuiltInSample }.sortedByDescending { it.dateAddedSec }
+        (if (local.isNotEmpty()) local else allTracks).take(30)
+    }
+    val losslessSmartTracks = remember(allTracks) {
+        allTracks.filter { isHiResOrLosslessFormat(it.formatLabel) }
+    }
+    val unplayedSmartTracks = remember(allTracks, trackPlayCounts) {
+        allTracks.filter { (trackPlayCounts[it.id] ?: 0) == 0 }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         SpatialBackdrop()
 
         val activePlaylist = remember(playlists, selectedPlaylistId) {
             playlists.firstOrNull { it.id == selectedPlaylistId }
         }
-        if (activePlaylist != null) {
+        val currentSmart = selectedSmartType
+        if (currentSmart != null) {
+            val smartTracks = when (currentSmart) {
+                SmartPlaylistType.RECENTLY_ADDED -> recentlyAddedSmartTracks
+                SmartPlaylistType.LOSSLESS_HI_RES -> losslessSmartTracks
+                SmartPlaylistType.UNPLAYED_REDISCOVER -> unplayedSmartTracks
+            }
+            SmartPlaylistDetailView(
+                smartType = currentSmart,
+                tracks = smartTracks,
+                allPlaylists = playlists,
+                currentTrackId = currentTrackId,
+                isPlaying = isPlaying,
+                bottomContentPadding = bottomContentPadding,
+                onBack = { selectedSmartType = null },
+                onPlayTrack = onPlayTrack,
+                onAddTrackToPlaylist = onAddTrackToPlaylist,
+                onEditTrack = onEditTrack,
+                favoriteTrackIds = favoriteTrackIds,
+                trackPlayCounts = trackPlayCounts,
+                onToggleFavorite = onToggleFavorite,
+                onPlayNext = onPlayNext,
+                onAddToQueue = onAddToQueue,
+            )
+        } else if (activePlaylist != null) {
             PlaylistDetailView(
                 playlist = activePlaylist,
                 tracks = selectedPlaylistTracks,
@@ -181,6 +230,50 @@ fun PlaylistScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
+                        }
+                    }
+                }
+
+                // Smart Auto-Computed Playlists
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.smart_playlists_section),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SmartPlaylistMiniCard(
+                                title = stringResource(R.string.smart_pl_recently_added),
+                                count = recentlyAddedSmartTracks.size,
+                                icon = Icons.Rounded.Schedule,
+                                onClick = { selectedSmartType = SmartPlaylistType.RECENTLY_ADDED },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("smart_playlist_RECENTLY_ADDED"),
+                            )
+                            SmartPlaylistMiniCard(
+                                title = stringResource(R.string.smart_pl_lossless),
+                                count = losslessSmartTracks.size,
+                                icon = Icons.Rounded.GraphicEq,
+                                onClick = { selectedSmartType = SmartPlaylistType.LOSSLESS_HI_RES },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("smart_playlist_LOSSLESS_HI_RES"),
+                            )
+                            SmartPlaylistMiniCard(
+                                title = stringResource(R.string.smart_pl_unplayed),
+                                count = unplayedSmartTracks.size,
+                                icon = Icons.Rounded.History,
+                                onClick = { selectedSmartType = SmartPlaylistType.UNPLAYED_REDISCOVER },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("smart_playlist_UNPLAYED_REDISCOVER"),
+                            )
                         }
                     }
                 }
@@ -628,3 +721,219 @@ private fun PlaylistNameDialog(
         },
     )
 }
+
+@Composable
+private fun SmartPlaylistMiniCard(
+    title: String,
+    count: Int,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalNexoIsDarkTheme.current
+    val shape = RoundedCornerShape(14.dp)
+
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = if (isDark) cs.surfaceContainerLow else cs.surface,
+        border = BorderStroke(0.5.dp, cs.outline.copy(alpha = if (isDark) 0.7f else 0.9f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(cs.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = cs.primary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.count_songs_format, count),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmartPlaylistDetailView(
+    smartType: SmartPlaylistType,
+    tracks: List<Track>,
+    allPlaylists: List<Playlist>,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    onPlayTrack: (Track, List<Track>) -> Unit,
+    onAddTrackToPlaylist: (Playlist, Track) -> Unit,
+    onEditTrack: (Track) -> Unit,
+    favoriteTrackIds: Set<String>,
+    trackPlayCounts: Map<String, Int>,
+    onToggleFavorite: (String) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (title, subtitle, icon) = when (smartType) {
+        SmartPlaylistType.RECENTLY_ADDED -> Triple(
+            stringResource(R.string.smart_pl_recently_added),
+            stringResource(R.string.smart_pl_recently_added_sub),
+            Icons.Rounded.Schedule,
+        )
+        SmartPlaylistType.LOSSLESS_HI_RES -> Triple(
+            stringResource(R.string.smart_pl_lossless),
+            stringResource(R.string.smart_pl_lossless_sub),
+            Icons.Rounded.GraphicEq,
+        )
+        SmartPlaylistType.UNPLAYED_REDISCOVER -> Triple(
+            stringResource(R.string.smart_pl_unplayed),
+            stringResource(R.string.smart_pl_unplayed_sub),
+            Icons.Rounded.History,
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("smart_playlist_back_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = cs.onBackground,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cs.primary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = cs.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$subtitle • ${stringResource(R.string.count_songs_format, tracks.size)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (tracks.isNotEmpty()) {
+            Button(
+                onClick = { onPlayTrack(tracks.first(), tracks) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.primary,
+                    contentColor = cs.onPrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .height(46.dp),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_play_all), maxLines = 1)
+            }
+        }
+
+        if (tracks.isEmpty()) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentPadding = PaddingValues(18.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.playlist_empty_songs),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
+            ) {
+                itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
+                    TrackRowItem(
+                        track = track,
+                        isCurrent = track.id == currentTrackId,
+                        isPlaying = isPlaying && track.id == currentTrackId,
+                        playlists = allPlaylists,
+                        isFavorite = track.id in favoriteTrackIds,
+                        playCount = trackPlayCounts[track.id] ?: 0,
+                        onClick = { onPlayTrack(track, tracks) },
+                        onAddToPlaylist = { target -> onAddTrackToPlaylist(target, track) },
+                        onEditTrack = { onEditTrack(track) },
+                        onToggleFavorite = { onToggleFavorite(track.id) },
+                        onPlayNext = { onPlayNext(track) },
+                        onAddToQueue = { onAddToQueue(track) },
+                        showDivider = idx < tracks.lastIndex,
+                    )
+                }
+            }
+        }
+    }
+}
+

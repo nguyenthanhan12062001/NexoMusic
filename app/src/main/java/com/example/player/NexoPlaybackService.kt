@@ -3,7 +3,14 @@ package com.example.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -50,6 +57,8 @@ class NexoPlaybackService : MediaSessionService() {
         const val CMD_SET_SLEEP_TIMER = "nexo.cmd.SET_SLEEP_TIMER"
         const val CMD_CANCEL_SLEEP_TIMER = "nexo.cmd.CANCEL_SLEEP_TIMER"
         const val CMD_SET_AUDIO_TRANSITIONS = "nexo.cmd.SET_AUDIO_TRANSITIONS"
+        const val CMD_SET_AB_LOOP = "nexo.cmd.SET_AB_LOOP"
+        const val CMD_SET_DEVICE_AUDIO_BEHAVIOR = "nexo.cmd.SET_DEVICE_AUDIO_BEHAVIOR"
         const val KEY_EQ_ENABLED = "eq_enabled"
         const val KEY_EQ_BANDS = "eq_bands"
         const val KEY_EQ_PRESET_ID = "eq_preset_id"
@@ -72,11 +81,17 @@ class NexoPlaybackService : MediaSessionService() {
         const val KEY_AUDIO_URI = "nexo_audio_uri"
         const val KEY_SLEEP_DURATION_MS = "nexo_sleep_duration_ms"
         const val KEY_SLEEP_END_OF_TRACK = "nexo_sleep_end_of_track"
+        const val KEY_SLEEP_TRACKS_COUNT = "nexo_sleep_tracks_count"
+        const val KEY_SLEEP_REMAINING_TRACKS = "nexo_sleep_remaining_tracks"
         const val KEY_SLEEP_FADE_OUT = "nexo_sleep_fade_out"
         const val KEY_SLEEP_REMAINING_MS = "nexo_sleep_remaining_ms"
         const val KEY_CROSSFADE_SECONDS = "nexo_crossfade_seconds"
         const val KEY_GAPLESS_ENABLED = "nexo_gapless_enabled"
         const val KEY_REPLAY_GAIN_ENABLED = "nexo_replay_gain_enabled"
+        const val KEY_AB_START_MS = "nexo_ab_start_ms"
+        const val KEY_AB_END_MS = "nexo_ab_end_ms"
+        const val KEY_PAUSE_ON_UNPLUG = "nexo_pause_on_unplug"
+        const val KEY_AUTO_PLAY_ON_CONNECT = "nexo_auto_play_on_connect"
 
         private const val PREVIOUS_RESTART_THRESHOLD_MS = 3500L
         private const val SLEEP_FADE_WINDOW_MS = 10_000L
@@ -95,12 +110,24 @@ class NexoPlaybackService : MediaSessionService() {
     private var crossfadeJob: Job? = null
     private var fadeInJob: Job? = null
     private var normalizationJob: Job? = null
+    private var abLoopJob: Job? = null
     private var sleepEndElapsedMs: Long = 0L
     private var sleepEndOfTrack: Boolean = false
+    private var sleepRemainingTracks: Int = 0
     private var sleepFadeOut: Boolean = true
     private var crossfadeSeconds: Int = 0
     private var gaplessEnabled: Boolean = true
     private var replayGainEnabled: Boolean = false
+    private var abLoopStartMs: Long = -1L
+    private var abLoopEndMs: Long = -1L
+    private var pauseOnHeadsetDisconnect: Boolean = true
+    private var autoPlayOnHeadsetConnect: Boolean = false
+    private var audioManager: AudioManager? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
+    private var audioCallbackRegisteredAtMs: Long = 0L
+    private var lastTrackedTrackId: String? = null
+    private var lastTrackedDurationMs: Long = 0L
+    private var lastTrackedPositionMs: Long = 0L
     private var lastListenTickElapsedMs: Long = 0L
     private var activeCrossfadeMediaId: String? = null
 
@@ -111,6 +138,7 @@ class NexoPlaybackService : MediaSessionService() {
         effectsManager = NexoAudioEffectsManager(balanceProcessor)
         normalizationManager = AudioNormalizationManager(applicationContext)
         bitmapLoader = NexoBitmapLoader(applicationContext)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -160,16 +188,27 @@ class NexoPlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                lastTrackedTrackId = player.currentMediaItem?.mediaId
+                lastTrackedDurationMs = player.duration.coerceAtLeast(0L)
+                lastTrackedPositionMs = player.currentPosition.coerceAtLeast(0L)
                 if (isPlaying) {
                     effectsManager.attachToSession(player.audioSessionId)
                     normalizationManager.attachToSession(player.audioSessionId)
-                    lastListenTickElapsedMs = android.os.SystemClock.elapsedRealtime()
+                    lastListenTickElapsedMs = SystemClock.elapsedRealtime()
                     startSnapshotLoop()
                     startCrossfadeMonitor(player)
+                    startAbLoopMonitor(player)
                 } else {
                     flushListenDuration(player)
                     snapshotJob?.cancel()
                     crossfadeJob?.cancel()
+                    abLoopJob?.cancel()
+                    persistTrackResumePosition(
+                        trackId = lastTrackedTrackId,
+                        positionMs = lastTrackedPositionMs,
+                        durationMs = lastTrackedDurationMs,
+                        completedNaturally = false,
+                    )
                     saveCurrentSnapshot(player)
                 }
                 syncHomeWidget(player)
@@ -177,15 +216,39 @@ class NexoPlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 flushListenDuration(player)
+                persistTrackResumePosition(
+                    trackId = lastTrackedTrackId,
+                    positionMs = lastTrackedPositionMs,
+                    durationMs = lastTrackedDurationMs,
+                    completedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+                )
+                lastTrackedTrackId = mediaItem?.mediaId
+                lastTrackedDurationMs = player.duration.coerceAtLeast(0L)
+                lastTrackedPositionMs = 0L
                 lastListenTickElapsedMs = if (player.isPlaying) {
-                    android.os.SystemClock.elapsedRealtime()
+                    SystemClock.elapsedRealtime()
                 } else 0L
                 effectsManager.attachToSession(player.audioSessionId)
                 normalizationManager.attachToSession(player.audioSessionId)
+                if (abLoopStartMs >= 0L || abLoopEndMs >= 0L) {
+                    abLoopStartMs = -1L
+                    abLoopEndMs = -1L
+                    abLoopJob?.cancel()
+                    publishSessionExtras()
+                }
                 if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     player.pause()
                     player.volume = normalizationManager.getCurrentVolumeScale()
                     clearSleepTimer(player)
+                } else if (sleepRemainingTracks > 0 && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    sleepRemainingTracks--
+                    if (sleepRemainingTracks <= 0) {
+                        player.pause()
+                        player.volume = normalizationManager.getCurrentVolumeScale()
+                        clearSleepTimer(player)
+                    } else {
+                        publishSessionExtras()
+                    }
                 } else if (!gaplessEnabled && crossfadeSeconds == 0 &&
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                     player.isPlaying
@@ -208,10 +271,18 @@ class NexoPlaybackService : MediaSessionService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (sleepEndOfTrack && playbackState == Player.STATE_ENDED) {
+                if ((sleepEndOfTrack || sleepRemainingTracks > 0) && playbackState == Player.STATE_ENDED) {
                     player.pause()
                     player.volume = normalizationManager.getCurrentVolumeScale()
                     clearSleepTimer(player)
+                }
+                if (playbackState == Player.STATE_ENDED) {
+                    persistTrackResumePosition(
+                        trackId = player.currentMediaItem?.mediaId,
+                        positionMs = 0L,
+                        durationMs = player.duration.coerceAtLeast(0L),
+                        completedNaturally = true,
+                    )
                 }
             }
         })
@@ -226,8 +297,13 @@ class NexoPlaybackService : MediaSessionService() {
             crossfadeSeconds = savedSettings.crossfadeSeconds.coerceIn(0, 10)
             gaplessEnabled = savedSettings.gaplessEnabled
             replayGainEnabled = savedSettings.replayGainEnabled
+            pauseOnHeadsetDisconnect = savedSettings.pauseOnHeadsetDisconnect
+            autoPlayOnHeadsetConnect = savedSettings.autoPlayOnHeadsetConnect
+            player.setHandleAudioBecomingNoisy(pauseOnHeadsetDisconnect)
             refreshTrackNormalization(player, player.currentMediaItem)
         }
+
+        registerHeadsetConnectMonitor(player)
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -255,6 +331,8 @@ class NexoPlaybackService : MediaSessionService() {
                         .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                         .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
                         .add(SessionCommand(CMD_SET_AUDIO_TRANSITIONS, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_SET_AB_LOOP, Bundle.EMPTY))
+                        .add(SessionCommand(CMD_SET_DEVICE_AUDIO_BEHAVIOR, Bundle.EMPTY))
                 }
 
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -309,17 +387,18 @@ class NexoPlaybackService : MediaSessionService() {
                     CMD_SET_SLEEP_TIMER -> {
                         val durationMs = args.getLong(KEY_SLEEP_DURATION_MS, 0L)
                         val endOfTrack = args.getBoolean(KEY_SLEEP_END_OF_TRACK, false)
+                        val tracksCount = args.getInt(KEY_SLEEP_TRACKS_COUNT, 0)
                         val fadeOut = args.getBoolean(KEY_SLEEP_FADE_OUT, true)
-                        configureSleepTimer(player, durationMs, endOfTrack, fadeOut)
+                        configureSleepTimer(player, durationMs, endOfTrack, tracksCount, fadeOut)
                         return Futures.immediateFuture(
-                            SessionResult(SessionResult.RESULT_SUCCESS, buildSleepTimerBundle())
+                            SessionResult(SessionResult.RESULT_SUCCESS, buildSessionExtrasBundle())
                         )
                     }
 
                     CMD_CANCEL_SLEEP_TIMER -> {
                         clearSleepTimer(player)
                         return Futures.immediateFuture(
-                            SessionResult(SessionResult.RESULT_SUCCESS, buildSleepTimerBundle())
+                            SessionResult(SessionResult.RESULT_SUCCESS, buildSessionExtrasBundle())
                         )
                     }
 
@@ -331,6 +410,29 @@ class NexoPlaybackService : MediaSessionService() {
                         if (player.isPlaying) {
                             startCrossfadeMonitor(player)
                         }
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+
+                    CMD_SET_AB_LOOP -> {
+                        val startMs = args.getLong(KEY_AB_START_MS, -1L)
+                        val endMs = args.getLong(KEY_AB_END_MS, -1L)
+                        abLoopStartMs = startMs
+                        abLoopEndMs = if (startMs >= 0L && endMs > startMs + 300L) endMs else -1L
+                        if (player.isPlaying && abLoopStartMs >= 0L && abLoopEndMs > abLoopStartMs) {
+                            startAbLoopMonitor(player)
+                        } else {
+                            abLoopJob?.cancel()
+                        }
+                        publishSessionExtras()
+                        return Futures.immediateFuture(
+                            SessionResult(SessionResult.RESULT_SUCCESS, buildSessionExtrasBundle())
+                        )
+                    }
+
+                    CMD_SET_DEVICE_AUDIO_BEHAVIOR -> {
+                        pauseOnHeadsetDisconnect = args.getBoolean(KEY_PAUSE_ON_UNPLUG, pauseOnHeadsetDisconnect)
+                        autoPlayOnHeadsetConnect = args.getBoolean(KEY_AUTO_PLAY_ON_CONNECT, autoPlayOnHeadsetConnect)
+                        player.setHandleAudioBecomingNoisy(pauseOnHeadsetDisconnect)
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
 
@@ -378,38 +480,46 @@ class NexoPlaybackService : MediaSessionService() {
         }
     }
 
-    private fun configureSleepTimer(player: ExoPlayer, durationMs: Long, endOfTrack: Boolean, fadeOut: Boolean) {
+    private fun configureSleepTimer(
+        player: ExoPlayer,
+        durationMs: Long,
+        endOfTrack: Boolean,
+        trackCount: Int,
+        fadeOut: Boolean,
+    ) {
         sleepTimerJob?.cancel()
-        player.volume = 1f
+        player.volume = normalizationManager.getCurrentVolumeScale()
         sleepFadeOut = fadeOut
         sleepEndOfTrack = endOfTrack
-        if (endOfTrack) {
+        sleepRemainingTracks = if (!endOfTrack && durationMs <= 0L) trackCount.coerceAtLeast(0) else 0
+        if (endOfTrack || sleepRemainingTracks > 0) {
             sleepEndElapsedMs = 0L
-            publishSleepTimerExtras()
+            publishSessionExtras()
             return
         }
         if (durationMs <= 0L) {
             sleepEndElapsedMs = 0L
-            publishSleepTimerExtras()
+            publishSessionExtras()
             return
         }
-        sleepEndElapsedMs = android.os.SystemClock.elapsedRealtime() + durationMs
-        publishSleepTimerExtras()
+        sleepEndElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        publishSessionExtras()
         sleepTimerJob = serviceScope.launch {
             while (isActive && sleepEndElapsedMs > 0L) {
-                val remaining = sleepEndElapsedMs - android.os.SystemClock.elapsedRealtime()
+                val remaining = sleepEndElapsedMs - SystemClock.elapsedRealtime()
                 if (remaining <= 0L) {
                     player.pause()
-                    player.volume = 1f
+                    player.volume = normalizationManager.getCurrentVolumeScale()
                     clearSleepTimer(player)
                     break
                 }
                 if (sleepFadeOut && remaining <= SLEEP_FADE_WINDOW_MS && player.isPlaying) {
-                    player.volume = (remaining.toFloat() / SLEEP_FADE_WINDOW_MS.toFloat()).coerceIn(0.05f, 1f)
-                } else if (player.volume != 1f) {
-                    player.volume = 1f
+                    val baseVol = normalizationManager.getCurrentVolumeScale()
+                    player.volume = baseVol * (remaining.toFloat() / SLEEP_FADE_WINDOW_MS.toFloat()).coerceIn(0.05f, 1f)
+                } else if (player.volume != normalizationManager.getCurrentVolumeScale()) {
+                    player.volume = normalizationManager.getCurrentVolumeScale()
                 }
-                publishSleepTimerExtras()
+                publishSessionExtras()
                 delay(1000L)
             }
         }
@@ -420,23 +530,103 @@ class NexoPlaybackService : MediaSessionService() {
         sleepTimerJob = null
         sleepEndElapsedMs = 0L
         sleepEndOfTrack = false
-        player.volume = 1f
-        publishSleepTimerExtras()
+        sleepRemainingTracks = 0
+        player.volume = normalizationManager.getCurrentVolumeScale()
+        publishSessionExtras()
     }
 
-    private fun buildSleepTimerBundle(): Bundle {
+    private fun buildSessionExtrasBundle(): Bundle {
         val remaining = if (sleepEndElapsedMs > 0L) {
-            (sleepEndElapsedMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            (sleepEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         } else 0L
         return Bundle().apply {
             putLong(KEY_SLEEP_REMAINING_MS, remaining)
             putBoolean(KEY_SLEEP_END_OF_TRACK, sleepEndOfTrack)
+            putInt(KEY_SLEEP_REMAINING_TRACKS, sleepRemainingTracks)
             putBoolean(KEY_SLEEP_FADE_OUT, sleepFadeOut)
+            putLong(KEY_AB_START_MS, abLoopStartMs)
+            putLong(KEY_AB_END_MS, abLoopEndMs)
         }
     }
 
-    private fun publishSleepTimerExtras() {
-        mediaSession?.setSessionExtras(buildSleepTimerBundle())
+    private fun publishSessionExtras() {
+        mediaSession?.setSessionExtras(buildSessionExtrasBundle())
+    }
+
+    private fun startAbLoopMonitor(player: ExoPlayer) {
+        abLoopJob?.cancel()
+        val start = abLoopStartMs
+        val end = abLoopEndMs
+        if (start < 0L || end <= start + 300L) return
+        abLoopJob = serviceScope.launch {
+            while (isActive && player.isPlaying && abLoopStartMs >= 0L && abLoopEndMs > abLoopStartMs + 300L) {
+                if (player.currentPosition >= abLoopEndMs) {
+                    player.seekTo(abLoopStartMs)
+                }
+                delay(120L)
+            }
+        }
+    }
+
+    private fun registerHeadsetConnectMonitor(player: ExoPlayer) {
+        val am = audioManager ?: return
+        audioCallbackRegisteredAtMs = SystemClock.elapsedRealtime()
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                if (!autoPlayOnHeadsetConnect) return
+                // Ignore the initial callback delivered right after registration
+                if (SystemClock.elapsedRealtime() - audioCallbackRegisteredAtMs < 1200L) return
+                val hasOutputHeadset = addedDevices.any { dev ->
+                    dev.isSink && isExternalHeadsetOrSpeakerType(dev.type)
+                }
+                if (hasOutputHeadset && !player.isPlaying && player.mediaItemCount > 0) {
+                    if (player.playbackState == Player.STATE_IDLE) {
+                        player.prepare()
+                    }
+                    player.play()
+                }
+            }
+        }
+        audioDeviceCallback = callback
+        runCatching {
+            am.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        }
+    }
+
+    private fun isExternalHeadsetOrSpeakerType(type: Int): Boolean {
+        if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        ) {
+            return true
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && type == AudioDeviceInfo.TYPE_USB_HEADSET) {
+            return true
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun persistTrackResumePosition(
+        trackId: String?,
+        positionMs: Long,
+        durationMs: Long,
+        completedNaturally: Boolean,
+    ) {
+        if (trackId.isNullOrBlank()) return
+        val savePos = when {
+            completedNaturally -> 0L
+            positionMs < 5_000L -> 0L
+            durationMs > 0L && positionMs >= durationMs - 10_000L -> 0L
+            else -> positionMs
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            repository.saveTrackLastPosition(trackId, savePos)
+        }
     }
 
     private fun refreshTrackNormalization(player: ExoPlayer, mediaItem: MediaItem?) {
@@ -556,7 +746,16 @@ class NexoPlaybackService : MediaSessionService() {
             while (isActive) {
                 delay(4000L)
                 exoPlayer?.let {
+                    lastTrackedTrackId = it.currentMediaItem?.mediaId
+                    lastTrackedDurationMs = it.duration.coerceAtLeast(0L)
+                    lastTrackedPositionMs = it.currentPosition.coerceAtLeast(0L)
                     flushListenDuration(it)
+                    persistTrackResumePosition(
+                        trackId = lastTrackedTrackId,
+                        positionMs = lastTrackedPositionMs,
+                        durationMs = lastTrackedDurationMs,
+                        completedNaturally = false,
+                    )
                     saveCurrentSnapshot(it)
                 }
             }
@@ -586,13 +785,24 @@ class NexoPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        audioDeviceCallback?.let { cb ->
+            runCatching { audioManager?.unregisterAudioDeviceCallback(cb) }
+        }
+        audioDeviceCallback = null
         sleepTimerJob?.cancel()
         snapshotJob?.cancel()
         crossfadeJob?.cancel()
         fadeInJob?.cancel()
         normalizationJob?.cancel()
+        abLoopJob?.cancel()
         exoPlayer?.let {
             flushListenDuration(it)
+            persistTrackResumePosition(
+                trackId = it.currentMediaItem?.mediaId,
+                positionMs = it.currentPosition.coerceAtLeast(0L),
+                durationMs = it.duration.coerceAtLeast(0L),
+                completedNaturally = false,
+            )
             saveCurrentSnapshot(it)
         }
         normalizationManager.release()

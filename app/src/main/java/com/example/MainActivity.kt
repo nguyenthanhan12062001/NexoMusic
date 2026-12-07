@@ -202,7 +202,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshInstallPermissionState()
+        if (BuildConfig.SELF_UPDATE_ENABLED) {
+            viewModel.refreshInstallPermissionState()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -337,6 +339,7 @@ private fun NexoRootContent(
     }
 
     LaunchedEffect(Unit) {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return@LaunchedEffect
         viewModel.installApkRequests.collect { apkFile ->
             val launched = viewModel.updateManager.launchApkInstaller(apkFile)
             if (!launched) {
@@ -432,7 +435,8 @@ private fun NexoRootContent(
                 .statusBarsPadding(),
         ) {
             AnimatedVisibility(
-                visible = updateState is AppUpdateUiState.ReadyToInstall &&
+                visible = BuildConfig.SELF_UPDATE_ENABLED &&
+                    updateState is AppUpdateUiState.ReadyToInstall &&
                     !showUpdateDialog &&
                     pagerState.currentPage != 2 &&
                     !showOnboarding,
@@ -476,6 +480,7 @@ private fun NexoRootContent(
                         isScanning = isScanning,
                         hasAudioPermission = hasAudioPermission,
                         selectedCategory = selectedCategory,
+                        sortOption = settings.librarySortOption,
                         listState = libraryListState,
                         bottomContentPadding = scrollBottomPadding,
                         onRequestAudioPermission = { audioPermissionLauncher.launch(audioPermission) },
@@ -486,12 +491,21 @@ private fun NexoRootContent(
                         },
                         onOpenSearch = { isSearchOpen = true },
                         onOpenCategory = { viewModel.openCategory(it) },
+                        onSelectSortOption = { viewModel.setLibrarySortOption(it) },
+                        onHideFolder = { viewModel.excludeFolder(it) },
                         onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
                         onAddTrackToPlaylist = { pl, tr -> viewModel.addTrackToPlaylist(pl, tr.id) },
                         onEditTrack = { editingTrack = it },
                         onToggleFavorite = { viewModel.toggleFavorite(it) },
                         onPlayNext = { viewModel.playNext(it) },
                         onAddToQueue = { viewModel.addToQueueEnd(it) },
+                        onBatchAddToPlaylist = { pl, picked ->
+                            viewModel.addTracksToPlaylist(pl, picked.map { it.id })
+                        },
+                        onBatchAddToQueue = { picked -> viewModel.addTracksToQueue(picked) },
+                        onBatchFavorite = { picked ->
+                            viewModel.favoriteTracksBatch(picked.map { it.id })
+                        },
                         onStopPlayback = { viewModel.stopPlayback() },
                     )
 
@@ -514,6 +528,7 @@ private fun NexoRootContent(
                         onRemoveTrackFromPlaylist = { plId, trId -> viewModel.removeTrackFromPlaylist(plId, trId) },
                         onEditTrack = { editingTrack = it },
                         favoriteTrackIds = favoriteTrackIds,
+                        trackPlayCounts = trackPlayCounts,
                         onToggleFavorite = { viewModel.toggleFavorite(it) },
                         onPlayNext = { viewModel.playNext(it) },
                         onAddToQueue = { viewModel.addToQueueEnd(it) },
@@ -557,6 +572,12 @@ private fun NexoRootContent(
                         onToggleGapless = { viewModel.setGaplessEnabled(it) },
                         onToggleReplayGain = { viewModel.setReplayGainEnabled(it) },
                         onToggleWaveformSeekbar = { viewModel.setWaveformSeekbarEnabled(it) },
+                        onSetMinTrackDurationSec = { viewModel.setMinTrackDurationSec(it) },
+                        onUnhideFolder = { viewModel.unhideFolder(it) },
+                        onTogglePauseOnHeadsetDisconnect = { viewModel.setPauseOnHeadsetDisconnect(it) },
+                        onToggleAutoPlayOnHeadsetConnect = { viewModel.setAutoPlayOnHeadsetConnect(it) },
+                        onToggleRememberLongTrackPosition = { viewModel.setRememberLongTrackPosition(it) },
+                        onToggleVisualizer = { viewModel.setVisualizerEnabled(it) },
                         onExportBackup = { exportBackupLauncher.launch("nexo_music_backup.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                     )
@@ -612,6 +633,7 @@ private fun NexoRootContent(
             currentLyrics = currentLyrics,
             waveformBars = currentWaveform,
             waveformSeekbarEnabled = settings.waveformSeekbarEnabled,
+            visualizerEnabled = settings.visualizerEnabled,
             onToggleFavorite = { viewModel.toggleFavorite(it) },
             onPickLrcFile = { targetTrack ->
                 pendingLyricsTrackId = targetTrack.id
@@ -619,6 +641,9 @@ private fun NexoRootContent(
             },
             onSaveCustomLyrics = { trackId, text -> viewModel.saveCustomLyrics(trackId, text) },
             onClearCustomLyrics = { trackId -> viewModel.clearCustomLyrics(trackId) },
+            onSetSleepTimerTracks = { count, fade -> viewModel.setSleepTimerTracks(count, fade) },
+            onCycleAbLoop = { viewModel.cycleAbLoop() },
+            onShareLyricsCardFailed = { viewModel.notifyMessage(R.string.msg_lyrics_card_error) },
             onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
             onRemoveQueueItem = { idx -> viewModel.removeQueueItem(idx) },
         )
@@ -773,7 +798,7 @@ private fun NexoRootContent(
         }
     }
 
-    if (showUpdateDialog && !showOnboarding) {
+    if (BuildConfig.SELF_UPDATE_ENABLED && showUpdateDialog && !showOnboarding) {
         AppUpdateDialog(
             updateState = updateState,
             onDownloadAndInstall = { release -> viewModel.startUpdateDownload(release) },

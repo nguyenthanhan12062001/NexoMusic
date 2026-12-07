@@ -57,16 +57,21 @@ import kotlin.math.roundToInt
 fun SleepTimerBottomSheet(
     remainingMs: Long?,
     endOfTrackActive: Boolean,
+    remainingTracks: Int? = null,
     fadeOutEnabled: Boolean,
     onSelectMinutes: (minutes: Int, fadeOut: Boolean) -> Unit,
     onSelectEndOfTrack: (fadeOut: Boolean) -> Unit,
+    onSelectTracks: (trackCount: Int, fadeOut: Boolean) -> Unit = { _, _ -> },
     onCancelTimer: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     var fadeOutDraft by remember(fadeOutEnabled) { mutableStateOf(fadeOutEnabled) }
     val presets = listOf(10, 15, 30, 45, 60)
-    val isActive = (remainingMs != null && remainingMs > 0L) || endOfTrackActive
+    val trackPresets = listOf(3, 5)
+    val isActive = (remainingMs != null && remainingMs > 0L) ||
+        endOfTrackActive ||
+        (remainingTracks != null && remainingTracks > 0)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -102,10 +107,11 @@ fun SleepTimerBottomSheet(
             }
 
             if (isActive) {
-                val activeText = if (endOfTrackActive) {
-                    stringResource(R.string.sleep_timer_end_of_track)
-                } else {
-                    stringResource(R.string.sleep_timer_active_fmt, formatDuration(remainingMs ?: 0L))
+                val activeText = when {
+                    endOfTrackActive -> stringResource(R.string.sleep_timer_end_of_track)
+                    remainingTracks != null && remainingTracks > 0 ->
+                        stringResource(R.string.sleep_timer_tracks_remaining_fmt, remainingTracks)
+                    else -> stringResource(R.string.sleep_timer_active_fmt, formatDuration(remainingMs ?: 0L))
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -185,6 +191,39 @@ fun SleepTimerBottomSheet(
                         style = MaterialTheme.typography.bodyLarge,
                         color = cs.onSurface,
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                trackPresets.forEach { count ->
+                    val activeTrackPreset = remainingTracks == count
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (activeTrackPreset) cs.primary.copy(alpha = 0.22f) else cs.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            if (activeTrackPreset) cs.primary else cs.outline.copy(alpha = 0.45f),
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onSelectTracks(count, fadeOutDraft)
+                                onDismiss()
+                            }
+                            .testTag("sleep_tracks_${count}_btn"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sleep_timer_tracks_fmt, count),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (activeTrackPreset) cs.primary else cs.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        )
+                    }
                 }
             }
 

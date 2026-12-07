@@ -6,12 +6,17 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.AudioFormats
 import com.example.data.model.BuiltInEqPresets
 import com.example.data.model.EqualizerState
+import com.example.data.model.LibrarySortOption
 import com.example.data.model.PlaylistArtworkType
 import com.example.data.model.ReverbPresetOption
 import com.example.data.model.Track
+import com.example.data.model.filterLibraryTracks
+import com.example.data.model.isHiResOrLosslessFormat
 import com.example.data.model.parseEnumOrDefault
 import com.example.data.model.parseEqBandsCsv
 import com.example.data.model.resolveTrackFallbackArtworkRes
+import com.example.data.model.sortTracks
+import com.example.data.model.splitArtistAndTitle
 import com.example.display.AdaptiveRefreshRatePolicy
 import com.example.display.DisplayModeCandidate
 import com.example.localization.LanguageManager
@@ -641,6 +646,48 @@ class ExampleUnitTest {
         assertEquals(52, w1.size)
         assertTrue(w1.contentEquals(w2))
         assertTrue(w1.all { it in 0.16f..0.94f })
+    }
+
+    @Test
+    fun `sortTracks orders tracks consistently across all library sort options`() {
+        val sample = listOf(
+            Track("1", "Zebra", "Beta", "A", "Pop", 120_000L, "file://1.mp3", dateAddedSec = 100L, formatLabel = "MP3"),
+            Track("2", "Alpha", "Charlie", "B", "Rock", 300_000L, "file://2.flac", dateAddedSec = 300L, formatLabel = "FLAC"),
+            Track("3", "Midnight", "Alpha", "C", "Jazz", 200_000L, "file://3.wav", dateAddedSec = 200L, formatLabel = "WAV"),
+        )
+        assertEquals(listOf("2", "3", "1"), sortTracks(sample, LibrarySortOption.RECENTLY_ADDED).map { it.id })
+        assertEquals(listOf("2", "3", "1"), sortTracks(sample, LibrarySortOption.TITLE_ASC).map { it.id })
+        assertEquals(listOf("3", "1", "2"), sortTracks(sample, LibrarySortOption.ARTIST_ASC).map { it.id })
+        assertEquals(listOf("2", "3", "1"), sortTracks(sample, LibrarySortOption.DURATION_DESC).map { it.id })
+
+        val hiResFirst = sortTracks(sample, LibrarySortOption.FORMAT_HI_RES)
+        assertTrue(isHiResOrLosslessFormat(hiResFirst[0].formatLabel))
+        assertTrue(isHiResOrLosslessFormat(hiResFirst[1].formatLabel))
+        assertEquals("1", hiResFirst[2].id)
+    }
+
+    @Test
+    fun `filterLibraryTracks hides short clips and excluded folders while keeping built-in samples`() {
+        val tracks = listOf(
+            Track("sample", "Demo", "Nexo", "A", "Lofi", 10_000L, "asset://demo.mp3", isBuiltInSample = true, folderName = "Ringtone"),
+            Track("short", "Ping", "Sys", "B", "SFX", 8_000L, "file://ping.mp3", isBuiltInSample = false, folderName = "Music"),
+            Track("hidden", "Call", "Rec", "C", "Voice", 90_000L, "file://call.wav", isBuiltInSample = false, folderName = "Call recordings"),
+            Track("ok", "Valid", "Artist", "D", "Pop", 180_000L, "file://song.flac", isBuiltInSample = false, folderName = "Music"),
+        )
+        val filtered = filterLibraryTracks(
+            tracks = tracks,
+            minDurationSec = 30,
+            excludedFolders = setOf("Call recordings"),
+        )
+        assertEquals(listOf("sample", "ok"), filtered.map { it.id })
+    }
+
+    @Test
+    fun `splitArtistAndTitle extracts artist and title cleanly across separators`() {
+        assertEquals("Son Tung M-TP" to "Chung Ta Cua Hien Tai", splitArtistAndTitle("Son Tung M-TP - Chung Ta Cua Hien Tai"))
+        assertEquals("Nexo" to "Midnight Echo", splitArtistAndTitle("Nexo – Midnight Echo"))
+        assertNull(splitArtistAndTitle("SingleTrackTitle"))
+        assertNull(splitArtistAndTitle(" - EmptyLeft"))
     }
 
     private class CapturingExtractorOutput : ExtractorOutput {

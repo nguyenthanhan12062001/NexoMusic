@@ -1,10 +1,17 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +35,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -42,9 +53,12 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -55,8 +69,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +90,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.ListeningSummaryRow
+import com.example.data.model.LibrarySortOption
 import com.example.data.model.Playlist
 import com.example.data.model.Track
 import com.example.ui.components.AlbumArtwork
@@ -135,6 +152,7 @@ fun LibraryScreen(
     isScanning: Boolean,
     hasAudioPermission: Boolean,
     selectedCategory: LibraryCategoryFilter?,
+    sortOption: LibrarySortOption = LibrarySortOption.RECENTLY_ADDED,
     listState: LazyListState,
     bottomContentPadding: Dp,
     onRequestAudioPermission: () -> Unit,
@@ -142,12 +160,17 @@ fun LibraryScreen(
     onScanDevice: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenCategory: (LibraryCategoryFilter?) -> Unit,
+    onSelectSortOption: (LibrarySortOption) -> Unit = {},
+    onHideFolder: (String) -> Unit = {},
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddTrackToPlaylist: (Playlist, Track) -> Unit,
     onEditTrack: (Track) -> Unit,
     onToggleFavorite: (String) -> Unit = {},
     onPlayNext: (Track) -> Unit = {},
     onAddToQueue: (Track) -> Unit = {},
+    onBatchAddToPlaylist: (Playlist, List<Track>) -> Unit = { _, _ -> },
+    onBatchAddToQueue: (List<Track>) -> Unit = {},
+    onBatchFavorite: (List<Track>) -> Unit = {},
     onStopPlayback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -156,6 +179,64 @@ fun LibraryScreen(
     }
 
     val cs = MaterialTheme.colorScheme
+    var selectedTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchPlaylistPicker by remember { mutableStateOf(false) }
+    var selectedFolder by remember(selectedCategory) { mutableStateOf<String?>(null) }
+    var allSongsFilter by remember(selectedCategory) { mutableStateOf(AllSongsTypeFilter.ALL) }
+
+    val isSelectionMode = selectedTrackIds.isNotEmpty()
+    val toggleSelection: (String) -> Unit = { trackId ->
+        selectedTrackIds = if (trackId in selectedTrackIds) {
+            selectedTrackIds - trackId
+        } else {
+            selectedTrackIds + trackId
+        }
+    }
+
+    LaunchedEffect(tracks) {
+        if (selectedTrackIds.isNotEmpty()) {
+            val validIds = tracks.map { it.id }.toSet()
+            val pruned = selectedTrackIds.intersect(validIds)
+            if (pruned.size != selectedTrackIds.size) {
+                selectedTrackIds = pruned
+            }
+        }
+    }
+
+    val categoryDisplayTracks = remember(
+        selectedCategory,
+        tracks,
+        recentTracks,
+        favoriteTracks,
+        mostPlayedTracks,
+        selectedFolder,
+        allSongsFilter,
+    ) {
+        when (selectedCategory) {
+            null -> tracks
+            LibraryCategoryFilter.RECENTLY_PLAYED -> recentTracks
+            LibraryCategoryFilter.FAVORITES -> favoriteTracks
+            LibraryCategoryFilter.MOST_PLAYED -> mostPlayedTracks
+            LibraryCategoryFilter.ARTISTS -> tracks.sortedBy { it.artist }
+            LibraryCategoryFilter.ALBUMS -> tracks.sortedBy { it.album }
+            LibraryCategoryFilter.GENRES -> tracks.sortedBy { it.genre }
+            LibraryCategoryFilter.RECORDINGS -> tracks.filter { it.isRecording }
+            LibraryCategoryFilter.FOLDERS -> {
+                val folder = selectedFolder
+                if (folder != null) {
+                    tracks.filter { it.folderName.ifBlank { "Music" } == folder }
+                } else {
+                    emptyList()
+                }
+            }
+            LibraryCategoryFilter.ALL_SONGS -> when (allSongsFilter) {
+                AllSongsTypeFilter.ALL -> tracks
+                AllSongsTypeFilter.MUSIC_ONLY -> tracks.filter { !it.isRecording }
+                AllSongsTypeFilter.RECORDINGS_ONLY -> tracks.filter { it.isRecording }
+            }
+        }
+    }
+    val effectiveBottomPadding = bottomContentPadding + if (isSelectionMode) 96.dp else 0.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         SpatialBackdrop()
@@ -164,16 +245,25 @@ fun LibraryScreen(
             CategoryDetailView(
                 category = selectedCategory,
                 tracks = tracks,
-                recentTracks = recentTracks,
+                displayTracks = categoryDisplayTracks,
+                selectedFolder = selectedFolder,
+                onSelectFolder = { selectedFolder = it },
+                allSongsFilter = allSongsFilter,
+                onSelectAllSongsFilter = { allSongsFilter = it },
+                sortOption = sortOption,
+                onSelectSortOption = onSelectSortOption,
+                onHideFolder = onHideFolder,
                 favoriteTracks = favoriteTracks,
-                mostPlayedTracks = mostPlayedTracks,
                 favoriteTrackIds = favoriteTrackIds,
                 trackPlayCounts = trackPlayCounts,
                 listeningSummary = listeningSummary,
                 playlists = playlists,
                 currentTrackId = currentTrackId,
                 isPlaying = isPlaying,
-                bottomContentPadding = bottomContentPadding,
+                selectedTrackIds = selectedTrackIds,
+                selectionMode = isSelectionMode,
+                onToggleSelection = toggleSelection,
+                bottomContentPadding = effectiveBottomPadding,
                 onBack = { onOpenCategory(null) },
                 onPlayTrack = onPlayTrack,
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
@@ -194,12 +284,14 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = 8.dp,
-                    bottom = bottomContentPadding,
+                    bottom = effectiveBottomPadding,
                 ),
             ) {
                 item {
                     LibraryHeader(
                         trackCount = tracks.size,
+                        sortOption = sortOption,
+                        onSelectSortOption = onSelectSortOption,
                         onSearchClick = onOpenSearch,
                         onScanDevice = onScanDevice,
                         onImportAudio = onImportAudio,
@@ -452,6 +544,7 @@ fun LibraryScreen(
                     }
                 } else {
                     itemsIndexed(previewTracks, key = { _, t -> t.id }) { index, track ->
+                        val isSel = track.id in selectedTrackIds
                         TrackRowItem(
                             track = track,
                             isCurrent = track.id == currentTrackId,
@@ -459,7 +552,13 @@ fun LibraryScreen(
                             playlists = playlists,
                             isFavorite = track.id in favoriteTrackIds,
                             playCount = trackPlayCounts[track.id] ?: 0,
-                            onClick = { onPlayTrack(track, tracks) },
+                            isSelected = isSel,
+                            selectionMode = isSelectionMode,
+                            onClick = {
+                                if (isSelectionMode) toggleSelection(track.id)
+                                else onPlayTrack(track, tracks)
+                            },
+                            onLongClick = { toggleSelection(track.id) },
                             onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
                             onEditTrack = { onEditTrack(track) },
                             onToggleFavorite = { onToggleFavorite(track.id) },
@@ -471,12 +570,90 @@ fun LibraryScreen(
                 }
             }
         }
+
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically { it / 2 } + fadeIn(),
+            exit = slideOutVertically { it / 2 } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 14.dp, end = 14.dp, bottom = bottomContentPadding + 8.dp),
+        ) {
+            BatchActionFloatingBar(
+                selectedCount = selectedTrackIds.size,
+                onSelectAll = {
+                    val pool = if (selectedCategory == null) tracks else categoryDisplayTracks
+                    selectedTrackIds = pool.map { it.id }.toSet()
+                },
+                onClear = { selectedTrackIds = emptySet() },
+                onAddToPlaylist = { showBatchPlaylistPicker = true },
+                onAddToQueue = {
+                    val picked = tracks.filter { it.id in selectedTrackIds }
+                    onBatchAddToQueue(picked)
+                    selectedTrackIds = emptySet()
+                },
+                onFavoriteAll = {
+                    val picked = tracks.filter { it.id in selectedTrackIds }
+                    onBatchFavorite(picked)
+                    selectedTrackIds = emptySet()
+                },
+            )
+        }
+    }
+
+    if (isSelectionMode) {
+        BackHandler { selectedTrackIds = emptySet() }
+    }
+
+    if (showBatchPlaylistPicker) {
+        AlertDialog(
+            onDismissRequest = { showBatchPlaylistPicker = false },
+            containerColor = cs.surface,
+            title = { Text(stringResource(R.string.action_add_to_playlist), color = cs.onSurface) },
+            text = {
+                if (playlists.isEmpty()) {
+                    Text(stringResource(R.string.btn_create_playlist), color = cs.onSurfaceVariant)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        playlists.forEach { playlist ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = cs.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val picked = tracks.filter { it.id in selectedTrackIds }
+                                        onBatchAddToPlaylist(playlist, picked)
+                                        showBatchPlaylistPicker = false
+                                        selectedTrackIds = emptySet()
+                                    },
+                            ) {
+                                Text(
+                                    text = playlist.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBatchPlaylistPicker = false }) {
+                    Text(stringResource(R.string.action_close), color = cs.primary)
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun LibraryHeader(
     trackCount: Int,
+    sortOption: LibrarySortOption,
+    onSelectSortOption: (LibrarySortOption) -> Unit,
     onSearchClick: () -> Unit,
     onScanDevice: () -> Unit,
     onImportAudio: () -> Unit,
@@ -508,6 +685,11 @@ private fun LibraryHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        SortMenuButton(
+            sortOption = sortOption,
+            onSelectSortOption = onSelectSortOption,
+            testTag = "library_home_sort_btn",
+        )
         SearchActionButton(onClick = onSearchClick, testTag = "library_search_btn")
         Box {
             MoreActionButton(onClick = { menuExpanded = true }, testTag = "library_more_btn")
@@ -745,6 +927,7 @@ private fun RecentlyPlayedArtworkCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRowItem(
     track: Track,
@@ -755,6 +938,9 @@ fun TrackRowItem(
     onAddToPlaylist: (Playlist) -> Unit,
     isFavorite: Boolean = false,
     playCount: Int = 0,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onEditTrack: (() -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
     onPlayNext: (() -> Unit)? = null,
@@ -766,6 +952,12 @@ fun TrackRowItem(
     val cs = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
 
+    val rowBg = when {
+        isSelected -> cs.primary.copy(alpha = 0.20f)
+        isCurrent -> cs.primary.copy(alpha = 0.11f)
+        else -> Color.Transparent
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -775,12 +967,25 @@ fun TrackRowItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (isCurrent) cs.primary.copy(alpha = 0.11f) else Color.Transparent)
-                .clickable(onClick = onClick)
+                .background(rowBg)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
                 .testTag("track_row_${track.id}")
                 .padding(horizontal = 8.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selectionMode) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .size(22.dp),
+                )
+            }
             Box(modifier = Modifier.size(46.dp)) {
                 AlbumArtwork(track = track, modifier = Modifier.fillMaxSize(), cornerRadius = 8.dp)
                 if (isPlaying) {
@@ -960,15 +1165,24 @@ private enum class AllSongsTypeFilter {
 private fun CategoryDetailView(
     category: LibraryCategoryFilter,
     tracks: List<Track>,
-    recentTracks: List<Track>,
+    displayTracks: List<Track>,
+    selectedFolder: String?,
+    onSelectFolder: (String?) -> Unit,
+    allSongsFilter: AllSongsTypeFilter,
+    onSelectAllSongsFilter: (AllSongsTypeFilter) -> Unit,
+    sortOption: LibrarySortOption,
+    onSelectSortOption: (LibrarySortOption) -> Unit,
+    onHideFolder: (String) -> Unit,
     favoriteTracks: List<Track>,
-    mostPlayedTracks: List<Track>,
     favoriteTrackIds: Set<String>,
     trackPlayCounts: Map<String, Int>,
     listeningSummary: ListeningSummaryRow,
     playlists: List<Playlist>,
     currentTrackId: String?,
     isPlaying: Boolean,
+    selectedTrackIds: Set<String>,
+    selectionMode: Boolean,
+    onToggleSelection: (String) -> Unit,
     bottomContentPadding: Dp,
     onBack: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
@@ -979,16 +1193,13 @@ private fun CategoryDetailView(
     onAddToQueue: (Track) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    var selectedFolder by remember(category) { mutableStateOf<String?>(null) }
-    var allSongsFilter by remember(category) { mutableStateOf(AllSongsTypeFilter.ALL) }
 
-    val activeFolder = selectedFolder
-    if (category == LibraryCategoryFilter.FOLDERS && activeFolder != null) {
-        BackHandler { selectedFolder = null }
+    if (category == LibraryCategoryFilter.FOLDERS && selectedFolder != null) {
+        BackHandler { onSelectFolder(null) }
     }
 
     val titleText = when {
-        category == LibraryCategoryFilter.FOLDERS && activeFolder != null -> activeFolder
+        category == LibraryCategoryFilter.FOLDERS && selectedFolder != null -> selectedFolder
         category == LibraryCategoryFilter.ALL_SONGS -> stringResource(R.string.category_all_songs)
         category == LibraryCategoryFilter.ARTISTS -> stringResource(R.string.category_artists)
         category == LibraryCategoryFilter.ALBUMS -> stringResource(R.string.category_albums)
@@ -1007,39 +1218,6 @@ private fun CategoryDetailView(
             .map { it.key to it.value }
     }
 
-    val displayTracks = remember(
-        category,
-        tracks,
-        recentTracks,
-        favoriteTracks,
-        mostPlayedTracks,
-        selectedFolder,
-        allSongsFilter,
-    ) {
-        when (category) {
-            LibraryCategoryFilter.RECENTLY_PLAYED -> recentTracks
-            LibraryCategoryFilter.FAVORITES -> favoriteTracks
-            LibraryCategoryFilter.MOST_PLAYED -> mostPlayedTracks
-            LibraryCategoryFilter.ARTISTS -> tracks.sortedBy { it.artist }
-            LibraryCategoryFilter.ALBUMS -> tracks.sortedBy { it.album }
-            LibraryCategoryFilter.GENRES -> tracks.sortedBy { it.genre }
-            LibraryCategoryFilter.RECORDINGS -> tracks.filter { it.isRecording }
-            LibraryCategoryFilter.FOLDERS -> {
-                val folder = selectedFolder
-                if (folder != null) {
-                    tracks.filter { it.folderName.ifBlank { "Music" } == folder }
-                } else {
-                    emptyList()
-                }
-            }
-            LibraryCategoryFilter.ALL_SONGS -> when (allSongsFilter) {
-                AllSongsTypeFilter.ALL -> tracks
-                AllSongsTypeFilter.MUSIC_ONLY -> tracks.filter { !it.isRecording }
-                AllSongsTypeFilter.RECORDINGS_ONLY -> tracks.filter { it.isRecording }
-            }
-        }
-    }
-
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -1050,7 +1228,7 @@ private fun CategoryDetailView(
             IconButton(
                 onClick = {
                     if (category == LibraryCategoryFilter.FOLDERS && selectedFolder != null) {
-                        selectedFolder = null
+                        onSelectFolder(null)
                     } else {
                         onBack()
                     }
@@ -1082,8 +1260,17 @@ private fun CategoryDetailView(
                 text = countText,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp),
+                modifier = Modifier.padding(end = 4.dp),
             )
+            if (category == LibraryCategoryFilter.ALL_SONGS ||
+                (category == LibraryCategoryFilter.FOLDERS && selectedFolder != null)
+            ) {
+                SortMenuButton(
+                    sortOption = sortOption,
+                    onSelectSortOption = onSelectSortOption,
+                    testTag = "library_sort_btn",
+                )
+            }
         }
 
         if (category == LibraryCategoryFilter.ALL_SONGS) {
@@ -1108,7 +1295,7 @@ private fun CategoryDetailView(
                         ),
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { allSongsFilter = filterOpt },
+                            .clickable { onSelectAllSongsFilter(filterOpt) },
                     ) {
                         Text(
                             text = label,
@@ -1131,9 +1318,9 @@ private fun CategoryDetailView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selectedFolder = folderName }
+                                .clickable { onSelectFolder(folderName) }
                                 .testTag("folder_row_$folderName")
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -1163,6 +1350,19 @@ private fun CategoryDetailView(
                                     text = stringResource(R.string.count_songs_format, folderTracks.size),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onHideFolder(folderName) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("hide_folder_btn_$folderName"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = stringResource(R.string.action_hide_folder),
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
@@ -1207,6 +1407,7 @@ private fun CategoryDetailView(
                     }
                 } else {
                     itemsIndexed(displayTracks, key = { _, t -> t.id }) { idx, track ->
+                        val isSel = track.id in selectedTrackIds
                         TrackRowItem(
                             track = track,
                             isCurrent = track.id == currentTrackId,
@@ -1214,7 +1415,13 @@ private fun CategoryDetailView(
                             playlists = playlists,
                             isFavorite = track.id in favoriteTrackIds,
                             playCount = trackPlayCounts[track.id] ?: 0,
-                            onClick = { onPlayTrack(track, displayTracks) },
+                            isSelected = isSel,
+                            selectionMode = selectionMode,
+                            onClick = {
+                                if (selectionMode) onToggleSelection(track.id)
+                                else onPlayTrack(track, displayTracks)
+                            },
+                            onLongClick = { onToggleSelection(track.id) },
                             onAddToPlaylist = { pl -> onAddTrackToPlaylist(pl, track) },
                             onEditTrack = { onEditTrack(track) },
                             onToggleFavorite = { onToggleFavorite(track.id) },
@@ -1296,3 +1503,180 @@ private fun StatsMetricColumn(
         )
     }
 }
+
+@Composable
+private fun SortMenuButton(
+    sortOption: LibrarySortOption,
+    onSelectSortOption: (LibrarySortOption) -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(testTag),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                contentDescription = stringResource(R.string.sort_by),
+                tint = cs.onBackground,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = cs.surface,
+        ) {
+            val options = listOf(
+                LibrarySortOption.RECENTLY_ADDED to R.string.sort_recently_added,
+                LibrarySortOption.TITLE_ASC to R.string.sort_title_az,
+                LibrarySortOption.ARTIST_ASC to R.string.sort_artist_az,
+                LibrarySortOption.DURATION_DESC to R.string.sort_duration_longest,
+                LibrarySortOption.FORMAT_HI_RES to R.string.sort_format_hires,
+            )
+            options.forEach { (opt, labelRes) ->
+                val isSelected = opt == sortOption
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(labelRes),
+                            color = if (isSelected) cs.primary else cs.onSurface,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    leadingIcon = {
+                        if (isSelected) {
+                            Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectSortOption(opt)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchActionFloatingBar(
+    selectedCount: Int,
+    onSelectAll: () -> Unit,
+    onClear: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onFavoriteAll: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("batch_bar"),
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surface,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        shadowElevation = 10.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.batch_selected_count, selectedCount),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onSelectAll,
+                    modifier = Modifier.testTag("batch_select_all_btn"),
+                ) {
+                    Icon(Icons.Rounded.DoneAll, null, tint = cs.primary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.batch_select_all), color = cs.primary)
+                }
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("batch_clear_btn"),
+                ) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.batch_clear_selection), tint = cs.onSurfaceVariant)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BatchPillButton(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    label = stringResource(R.string.batch_add_to_playlist),
+                    onClick = onAddToPlaylist,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("batch_playlist_btn"),
+                )
+                BatchPillButton(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    label = stringResource(R.string.batch_add_to_queue),
+                    onClick = onAddToQueue,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("batch_queue_btn"),
+                )
+                BatchPillButton(
+                    icon = Icons.Rounded.Favorite,
+                    label = stringResource(R.string.batch_favorite_all),
+                    onClick = onFavoriteAll,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("batch_favorite_btn"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchPillButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = cs.primary, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+

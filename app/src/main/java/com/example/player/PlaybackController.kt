@@ -65,7 +65,10 @@ data class PlaybackUiState(
     val playbackSpeed: Float = 1.0f,
     val sleepTimerRemainingMs: Long? = null,
     val sleepTimerEndOfTrack: Boolean = false,
+    val sleepTimerRemainingTracks: Int? = null,
     val sleepTimerFadeOut: Boolean = true,
+    val abLoopStartMs: Long? = null,
+    val abLoopEndMs: Long? = null,
     val lastPlaybackError: String? = null,
     val eqCapabilities: EqCapabilities = EqCapabilities(),
 )
@@ -135,7 +138,7 @@ class PlaybackController(context: Context) {
         val future = MediaController.Builder(appContext, token)
             .setListener(object : MediaController.Listener {
                 override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
-                    applySleepExtras(extras)
+                    applySessionExtras(extras)
                 }
             })
             .buildAsync()
@@ -275,7 +278,7 @@ class PlaybackController(context: Context) {
             Player.REPEAT_MODE_ALL -> RepeatOption.ALL
             else -> RepeatOption.NONE
         }
-        val (sleepRem, sleepEndTrack, sleepFade) = parseSleepExtras(controller.sessionExtras)
+        val extras = parseSessionExtras(controller.sessionExtras)
         _positionMs.value = controller.currentPosition.coerceAtLeast(0L)
 
         _state.update {
@@ -288,9 +291,12 @@ class PlaybackController(context: Context) {
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatOption = repeatOpt,
                 playbackSpeed = controller.playbackParameters.speed.coerceIn(0.5f, 2.0f),
-                sleepTimerRemainingMs = sleepRem,
-                sleepTimerEndOfTrack = sleepEndTrack,
-                sleepTimerFadeOut = sleepFade,
+                sleepTimerRemainingMs = extras.sleepRemainingMs,
+                sleepTimerEndOfTrack = extras.sleepEndOfTrack,
+                sleepTimerRemainingTracks = extras.sleepRemainingTracks,
+                sleepTimerFadeOut = extras.sleepFadeOut,
+                abLoopStartMs = extras.abStartMs,
+                abLoopEndMs = extras.abEndMs,
                 systemVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
                 maxSystemVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
             )
@@ -349,13 +355,13 @@ class PlaybackController(context: Context) {
         syncFromController(ctrl)
     }
 
-    fun playQueue(queue: List<Track>, startIndex: Int = 0) {
+    fun playQueue(queue: List<Track>, startIndex: Int = 0, startPositionMs: Long = 0L) {
         val ctrl = mediaController ?: return
         if (queue.isEmpty()) return
         consecutiveErrorCount = 0
         _state.update { it.copy(lastPlaybackError = null) }
         val safeIdx = startIndex.coerceIn(0, queue.lastIndex)
-        ctrl.setMediaItems(queue.map(::trackToMediaItem), safeIdx, 0L)
+        ctrl.setMediaItems(queue.map(::trackToMediaItem), safeIdx, startPositionMs.coerceAtLeast(0L))
         ctrl.prepare()
         ctrl.play()
         syncFromController(ctrl)
@@ -389,14 +395,19 @@ class PlaybackController(context: Context) {
     }
 
     fun addToQueueEnd(track: Track) {
+        addAllToQueueEnd(listOf(track))
+    }
+
+    fun addAllToQueueEnd(tracks: List<Track>) {
         val ctrl = mediaController ?: return
-        val item = trackToMediaItem(track)
+        if (tracks.isEmpty()) return
+        val items = tracks.map(::trackToMediaItem)
         if (ctrl.mediaItemCount == 0) {
-            ctrl.setMediaItems(listOf(item), 0, 0L)
+            ctrl.setMediaItems(items, 0, 0L)
             ctrl.prepare()
             ctrl.play()
         } else {
-            ctrl.addMediaItem(item)
+            ctrl.addMediaItems(items)
         }
         syncFromController(ctrl, rebuildQueue = true)
     }
@@ -493,29 +504,107 @@ class PlaybackController(context: Context) {
         val args = Bundle().apply {
             putLong(NexoPlaybackService.KEY_SLEEP_DURATION_MS, durationMs)
             putBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, endOfTrack)
+            putInt(NexoPlaybackService.KEY_SLEEP_TRACKS_COUNT, 0)
             putBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, fadeOut)
         }
-        sendSessionCommand(NexoPlaybackService.CMD_SET_SLEEP_TIMER, args, ::applySleepExtras)
+        sendSessionCommand(NexoPlaybackService.CMD_SET_SLEEP_TIMER, args, ::applySessionExtras)
+    }
+
+    fun setSleepTimerTracks(trackCount: Int, fadeOut: Boolean) {
+        val args = Bundle().apply {
+            putLong(NexoPlaybackService.KEY_SLEEP_DURATION_MS, 0L)
+            putBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
+            putInt(NexoPlaybackService.KEY_SLEEP_TRACKS_COUNT, trackCount.coerceAtLeast(1))
+            putBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, fadeOut)
+        }
+        sendSessionCommand(NexoPlaybackService.CMD_SET_SLEEP_TIMER, args, ::applySessionExtras)
     }
 
     fun cancelSleepTimer() {
-        sendSessionCommand(NexoPlaybackService.CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY, ::applySleepExtras)
+        sendSessionCommand(NexoPlaybackService.CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY, ::applySessionExtras)
     }
 
-    private fun parseSleepExtras(extras: Bundle): Triple<Long?, Boolean, Boolean> {
+    fun cycleAbLoop() {
+        val ctrl = mediaController ?: return
+        val curState = _state.value
+        val curPos = ctrl.currentPosition.coerceAtLeast(0L)
+        val start = curState.abLoopStartMs
+        val end = curState.abLoopEndMs
+        when {
+            start == null -> {
+                sendAbLoopCommand(startMs = curPos, endMs = -1L)
+            }
+            end == null -> {
+                if (curPos > start + 500L) {
+                    sendAbLoopCommand(startMs = start, endMs = curPos)
+                    ctrl.seekTo(start)
+                    _positionMs.value = start
+                } else {
+                    clearAbLoop()
+                }
+            }
+            else -> {
+                clearAbLoop()
+            }
+        }
+    }
+
+    fun clearAbLoop() {
+        sendAbLoopCommand(startMs = -1L, endMs = -1L)
+    }
+
+    private fun sendAbLoopCommand(startMs: Long, endMs: Long) {
+        val args = Bundle().apply {
+            putLong(NexoPlaybackService.KEY_AB_START_MS, startMs)
+            putLong(NexoPlaybackService.KEY_AB_END_MS, endMs)
+        }
+        sendSessionCommand(NexoPlaybackService.CMD_SET_AB_LOOP, args, ::applySessionExtras)
+    }
+
+    fun syncDeviceAudioBehavior(pauseOnUnplug: Boolean, autoPlayOnConnect: Boolean) {
+        val args = Bundle().apply {
+            putBoolean(NexoPlaybackService.KEY_PAUSE_ON_UNPLUG, pauseOnUnplug)
+            putBoolean(NexoPlaybackService.KEY_AUTO_PLAY_ON_CONNECT, autoPlayOnConnect)
+        }
+        sendSessionCommand(NexoPlaybackService.CMD_SET_DEVICE_AUDIO_BEHAVIOR, args) {}
+    }
+
+    private data class ParsedSessionExtras(
+        val sleepRemainingMs: Long?,
+        val sleepEndOfTrack: Boolean,
+        val sleepRemainingTracks: Int?,
+        val sleepFadeOut: Boolean,
+        val abStartMs: Long?,
+        val abEndMs: Long?,
+    )
+
+    private fun parseSessionExtras(extras: Bundle): ParsedSessionExtras {
         val sleepRem = extras.getLong(NexoPlaybackService.KEY_SLEEP_REMAINING_MS, 0L)
         val endTrack = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_END_OF_TRACK, false)
+        val tracksRem = extras.getInt(NexoPlaybackService.KEY_SLEEP_REMAINING_TRACKS, 0)
         val fade = extras.getBoolean(NexoPlaybackService.KEY_SLEEP_FADE_OUT, true)
-        return Triple(if (sleepRem > 0L) sleepRem else null, endTrack, fade)
+        val abStart = extras.getLong(NexoPlaybackService.KEY_AB_START_MS, -1L)
+        val abEnd = extras.getLong(NexoPlaybackService.KEY_AB_END_MS, -1L)
+        return ParsedSessionExtras(
+            sleepRemainingMs = if (sleepRem > 0L) sleepRem else null,
+            sleepEndOfTrack = endTrack,
+            sleepRemainingTracks = if (tracksRem > 0) tracksRem else null,
+            sleepFadeOut = fade,
+            abStartMs = if (abStart >= 0L) abStart else null,
+            abEndMs = if (abStart >= 0L && abEnd > abStart + 300L) abEnd else null,
+        )
     }
 
-    private fun applySleepExtras(extras: Bundle) {
-        val (sleepRem, endTrack, fade) = parseSleepExtras(extras)
+    private fun applySessionExtras(extras: Bundle) {
+        val parsed = parseSessionExtras(extras)
         _state.update {
             it.copy(
-                sleepTimerRemainingMs = sleepRem,
-                sleepTimerEndOfTrack = endTrack,
-                sleepTimerFadeOut = fade,
+                sleepTimerRemainingMs = parsed.sleepRemainingMs,
+                sleepTimerEndOfTrack = parsed.sleepEndOfTrack,
+                sleepTimerRemainingTracks = parsed.sleepRemainingTracks,
+                sleepTimerFadeOut = parsed.sleepFadeOut,
+                abLoopStartMs = parsed.abStartMs,
+                abLoopEndMs = parsed.abEndMs,
             )
         }
     }

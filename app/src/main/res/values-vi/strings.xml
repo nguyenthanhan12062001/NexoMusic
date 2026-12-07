@@ -308,4 +308,75 @@
     <string name="msg_backup_imported">Đã khôi phục %1$d playlist &amp; %2$d bài yêu thích</string>
     <string name="msg_backup_failed">Không thể xử lý tệp sao lưu.</string>
     <string name="widget_description">Điều khiển phát nhạc nhanh và hiển thị bài hát đang phát</string>
+
+    <!-- Privacy & Data Safety -->
+    <string name="settings_privacy_title">Quyền riêng tư &amp; An toàn dữ liệu</string>
+    <string name="settings_privacy_sub">Xử lý hoàn toàn cục bộ, không thu thập hay theo dõi dữ liệu</string>
+    <string name="privacy_dialog_title">Quyền riêng tư &amp; An toàn dữ liệu</string>
+    <string name="privacy_dialog_body_offline">Nexo Music hoạt động hoàn toàn ngoại tuyến.\n\n• Nhạc, playlist, bài yêu thích, thống kê nghe, bộ chỉnh âm EQ, lời bài hát và bản sao lưu JSON được lưu trữ hoàn toàn trên thiết bị của bạn.\n• Ứng dụng không thu thập, theo dõi hay gửi dữ liệu cá nhân ra bên ngoài.\n• Bạn có thể xuất sao lưu hoặc xóa dữ liệu cục bộ bất kỳ lúc nào.</string>
+    <string name="privacy_dialog_body_github">Nexo Music xử lý toàn bộ thư viện nhạc ngay trên thiết bị của bạn.\n\n• Nhạc, playlist, bài yêu thích, thống kê nghe, EQ, lời bài hát và bản sao lưu JSON không bao giờ rời khỏi thiết bị.\n• Không thu thập dữ liệu cá nhân, phân tích hành vi hay theo dõi người dùng.\n• Quyền mạng chỉ dùng để kiểm tra bản phát hành công khai trên GitHub Releases khi tính năng cập nhật được bật.</string>
+    <string name="action_understood">Đã hiểu</string>
+
+    <!-- Sắp xếp, Chọn nhiều & Playlist thông minh -->
+    <string name="sort_by">Sắp xếp theo</string>
+    <string name="sort_recently_added">Mới thêm gần đây</string>
+    <string name="sort_title_az">Tên bài (A–Z)</string>
+    <string name="sort_artist_az">Nghệ sĩ (A–Z)</string>
+    <string name="sort_duration_longest">Thời lượng dài nhất</string>
+    <string name="sort_format_hires">Lossless &amp; Hi-Res ưu tiên</string>
+
+    <string name="batch_selected_count">Đã chọn %1$d</string>
+    <string name="batch_select_all">Chọn tất cả</string>
+    <string name="batch_clear_selection">Bỏ chọn</string>
+    <string name="batch_add_to_playlist">Playlist</string>
+    <string name="batch_add_to_queue">Hàng đợi</string>
+    <string name="batch_favorite_all">Yêu thích</string>
+    <string name="msg_batch_added_playlist">Đã thêm %1$d bài vào \"%2$s\"</string>
+    <string name="msg_batch_added_queue">Đã thêm %1$d bài vào hàng đợi</string>
+    <string name="msg_batch_favorited">Đã lưu %1$d bài vào Yêu thích</string>
+
+    <string name="smart_playlists_section">Playlist thông minh</string>
+    <string name="smart_pl_recently_added">Mới thêm gần đây</string>
+    <string name="smart_pl_recently_added_sub">Các bài hát mới nhất trong máy</string>
+    <string name="smart_pl_lossless">Lossless &amp; Hi-Res</string>
+    <string name="smart_pl_lossless_sub">Nhạc chất lượng cao FLAC, WAV, ALAC, OPUS</string>
+    <string name="smart_pl_unplayed">Khám phá lại</string>
+    <string name="smart_pl_unplayed_sub">Những bài hát bạn chưa từng nghe</string>
+
+    <!-- Dọn dẹp thư viện & Tách tên thông minh -->
+    <string name="action_hide_folder">Ẩn thư mục</string>
+    <string name="msg_folder_hidden">Đã ẩn thư mục \"%1$s\"</string>
+    <string name="settings_section_hygiene">Làm sạch thư viện</string>
+    <string name="settings_min_duration_title">Lọc bỏ tệp âm thanh quá ngắn</string>
+    <string name="settings_min_duration_off">Tắt (hiện tất cả thời lượng)</string>
+    <string name="settings_min_duration_fmt">Ẩn bài dưới %1$d giây</string>
+    <string name="settings_hidden_folders_title">Thư mục đang ẩn</string>
+    <string name="settings_hidden_folders_none">Không có thư mục nào bị ẩn</string>
+    <string name="settings_hidden_folders_count">Đang ẩn %1$d thư mục • Chạm để khôi phục</string>
+    <string name="action_restore_folder">Khôi phục</string>
+    <string name="editor_split_artist_title">Tách \"Nghệ sĩ - Tên bài\"</string>
+
+    <!-- Tai nghe, Ghi nhớ vị trí, Sóng nhạc, Lặp A-B & Hẹn giờ theo bài -->
+    <string name="settings_pause_unplug_title">Tạm dừng khi rút / ngắt tai nghe</string>
+    <string name="settings_pause_unplug_sub">Tự động tạm dừng khi rút jack hoặc ngắt Bluetooth</string>
+    <string name="settings_autoplay_connect_title">Tự phát khi kết nối tai nghe</string>
+    <string name="settings_autoplay_connect_sub">Tiếp tục phát khi cắm tai nghe hoặc kết nối Bluetooth</string>
+    <string name="settings_resume_long_title">Ghi nhớ vị trí bài dài</string>
+    <string name="settings_resume_long_sub">Phát tiếp podcast, mix nhạc ≥ 10 phút từ chỗ nghe dở</string>
+    <string name="settings_visualizer_title">Thanh nhảy âm thanh (Visualizer)</string>
+    <string name="settings_visualizer_sub">Hiển thị cột sóng đồng bộ theo bài hát trên màn hình phát</string>
+    <string name="msg_resumed_position">Tiếp tục từ %1$s</string>
+
+    <string name="now_playing_ab_loop">Lặp A-B</string>
+    <string name="ab_loop_set_a">A %1$s → Chạm chọn B</string>
+    <string name="ab_loop_active_fmt">A %1$s – B %2$s</string>
+    <string name="sleep_timer_tracks_fmt">Sau %1$d bài</string>
+    <string name="sleep_timer_tracks_remaining_fmt">Còn %1$d bài nữa</string>
+
+    <!-- Thẻ ảnh Lời bài hát -->
+    <string name="lyrics_share_card">Chia sẻ ảnh lời</string>
+    <string name="lyrics_card_picker_title">Tạo thẻ ảnh lời bài hát</string>
+    <string name="lyrics_card_picker_sub">Chọn tối đa 6 dòng lời để xuất thành ảnh chia sẻ</string>
+    <string name="lyrics_card_share_btn">Chia sẻ ảnh</string>
+    <string name="msg_lyrics_card_error">Không thể tạo ảnh lời bài hát.</string>
 </resources>

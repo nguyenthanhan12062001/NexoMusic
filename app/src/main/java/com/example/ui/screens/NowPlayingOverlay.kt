@@ -118,6 +118,7 @@ import com.example.player.PlaybackUiState
 import com.example.ui.components.AlbumArtwork
 import com.example.ui.components.HairlineDivider
 import com.example.ui.components.NowPlayingLyricsView
+import com.example.ui.components.NowPlayingVisualizer
 import com.example.ui.components.PlaybackSpeedBottomSheet
 import com.example.ui.components.SleepTimerBottomSheet
 import com.example.ui.components.WaveformSeekBar
@@ -168,10 +169,14 @@ fun MiniAndNowPlayingContainer(
     currentLyrics: ParsedLyrics? = null,
     waveformBars: FloatArray = floatArrayOf(),
     waveformSeekbarEnabled: Boolean = true,
+    visualizerEnabled: Boolean = true,
     onToggleFavorite: (String) -> Unit = {},
     onPickLrcFile: (Track) -> Unit = {},
     onSaveCustomLyrics: (String, String) -> Unit = { _, _ -> },
     onClearCustomLyrics: (String) -> Unit = {},
+    onSetSleepTimerTracks: (Int, Boolean) -> Unit = { _, _ -> },
+    onCycleAbLoop: () -> Unit = {},
+    onShareLyricsCardFailed: () -> Unit = {},
     onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
     onRemoveQueueItem: (Int) -> Unit = {},
 ) {
@@ -286,6 +291,8 @@ fun MiniAndNowPlayingContainer(
         }
         if (showMiniLayer || isDraggingFromMini) {
             val miniShape = RoundedCornerShape(16.dp)
+            var miniSwipeOffset by remember(track.id) { mutableFloatStateOf(0f) }
+            val swipeThresholdPx = with(density) { 64.dp.toPx() }
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -295,6 +302,7 @@ fun MiniAndNowPlayingContainer(
                     .graphicsLayer {
                         val p = expandProgress.value.coerceIn(0f, 1f)
                         alpha = (1f - p * 2.4f).coerceIn(0f, 1f)
+                        translationX = miniSwipeOffset * 0.35f
                     }
                     .pointerInput(track.id) {
                         val touchSlop = viewConfig.touchSlop
@@ -302,6 +310,7 @@ fun MiniAndNowPlayingContainer(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val startPos = down.position
                             var draggingUp = false
+                            var draggingHorizontal = false
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Main)
@@ -309,9 +318,13 @@ fun MiniAndNowPlayingContainer(
                                     if (!change.pressed) break
                                     val dx = change.position.x - startPos.x
                                     val dy = change.position.y - startPos.y
-                                    if (!draggingUp && dy < -touchSlop && abs(dy) > abs(dx)) {
-                                        draggingUp = true
-                                        isDraggingFromMini = true
+                                    if (!draggingUp && !draggingHorizontal) {
+                                        if (dy < -touchSlop && abs(dy) > abs(dx)) {
+                                            draggingUp = true
+                                            isDraggingFromMini = true
+                                        } else if (abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                                            draggingHorizontal = true
+                                        }
                                     }
                                     if (draggingUp) {
                                         val upwardDist = (-dy - touchSlop).coerceAtLeast(0f)
@@ -319,6 +332,9 @@ fun MiniAndNowPlayingContainer(
                                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                             expandProgress.snapTo(frac)
                                         }
+                                        change.consume()
+                                    } else if (draggingHorizontal) {
+                                        miniSwipeOffset = dx
                                         change.consume()
                                     }
                                 }
@@ -332,6 +348,14 @@ fun MiniAndNowPlayingContainer(
                                             expandProgress.animateTo(0f, tween(200))
                                         }
                                     }
+                                }
+                                if (draggingHorizontal) {
+                                    if (miniSwipeOffset < -swipeThresholdPx) {
+                                        onNext()
+                                    } else if (miniSwipeOffset > swipeThresholdPx) {
+                                        onPrevious()
+                                    }
+                                    miniSwipeOffset = 0f
                                 }
                             }
                         }
@@ -636,7 +660,10 @@ fun MiniAndNowPlayingContainer(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         // Top Bar
-                        val sleepActive = playbackState.sleepTimerRemainingMs != null || playbackState.sleepTimerEndOfTrack
+                        val remainingTracks = playbackState.sleepTimerRemainingTracks
+                        val sleepActive = playbackState.sleepTimerRemainingMs != null ||
+                            playbackState.sleepTimerEndOfTrack ||
+                            (remainingTracks != null && remainingTracks > 0)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -657,10 +684,11 @@ fun MiniAndNowPlayingContainer(
                             }
 
                             if (sleepActive) {
-                                val badgeLabel = if (playbackState.sleepTimerEndOfTrack) {
-                                    stringResource(R.string.sleep_timer_end_of_track)
-                                } else {
-                                    formatDuration(playbackState.sleepTimerRemainingMs ?: 0L)
+                                val badgeLabel = when {
+                                    playbackState.sleepTimerEndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                                    remainingTracks != null && remainingTracks > 0 ->
+                                        stringResource(R.string.sleep_timer_tracks_remaining_fmt, remainingTracks)
+                                    else -> formatDuration(playbackState.sleepTimerRemainingMs ?: 0L)
                                 }
                                 Surface(
                                     shape = CircleShape,
@@ -809,6 +837,7 @@ fun MiniAndNowPlayingContainer(
                         // Hero Album Artwork OR Synced Lyrics Card
                         if (showLyrics) {
                             NowPlayingLyricsView(
+                                track = track,
                                 lyrics = currentLyrics,
                                 positionMsFlow = playbackPositionMsFlow,
                                 accentColor = ambientColor,
@@ -817,50 +846,68 @@ fun MiniAndNowPlayingContainer(
                                 onSaveCustomLyrics = { raw -> onSaveCustomLyrics(track.id, raw) },
                                 onClearCustomLyrics = { onClearCustomLyrics(track.id) },
                                 onCloseLyrics = { showLyrics = false },
+                                onShareCardFailed = onShareLyricsCardFailed,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(artworkSize),
                             )
                         } else {
                             var coverSwipeOffset by remember(track.id) { mutableFloatStateOf(0f) }
-                            Box(
-                                modifier = Modifier
-                                    .offset { IntOffset((coverSwipeOffset * 0.35f).roundToInt(), 0) }
-                                    .size(artworkSize)
-                                    .shadow(
-                                        elevation = 24.dp,
-                                        shape = RoundedCornerShape(artworkCorner),
-                                        ambientColor = ambientColor,
-                                        spotColor = ambientColor,
-                                    )
-                                    .pointerInput(track.id, isDraggingSeekbar) {
-                                        if (isDraggingSeekbar) return@pointerInput
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { coverSwipeOffset = 0f },
-                                            onHorizontalDrag = { change, dragAmount ->
-                                                coverSwipeOffset += dragAmount
-                                                change.consume()
-                                            },
-                                            onDragEnd = {
-                                                val threshold = totalWidthPx * 0.16f
-                                                if (coverSwipeOffset < -threshold) {
-                                                    onNext()
-                                                } else if (coverSwipeOffset > threshold) {
-                                                    onPrevious()
-                                                }
-                                                coverSwipeOffset = 0f
-                                            },
-                                            onDragCancel = { coverSwipeOffset = 0f },
-                                        )
-                                    }
-                                    .testTag("now_playing_artwork"),
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                AlbumArtwork(
-                                    track = track,
-                                    modifier = Modifier.fillMaxSize(),
-                                    cornerRadius = artworkCorner,
-                                    decodeSizePx = 512,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .offset { IntOffset((coverSwipeOffset * 0.35f).roundToInt(), 0) }
+                                        .size(artworkSize)
+                                        .shadow(
+                                            elevation = 24.dp,
+                                            shape = RoundedCornerShape(artworkCorner),
+                                            ambientColor = ambientColor,
+                                            spotColor = ambientColor,
+                                        )
+                                        .pointerInput(track.id, isDraggingSeekbar) {
+                                            if (isDraggingSeekbar) return@pointerInput
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { coverSwipeOffset = 0f },
+                                                onHorizontalDrag = { change, dragAmount ->
+                                                    coverSwipeOffset += dragAmount
+                                                    change.consume()
+                                                },
+                                                onDragEnd = {
+                                                    val threshold = totalWidthPx * 0.16f
+                                                    if (coverSwipeOffset < -threshold) {
+                                                        onNext()
+                                                    } else if (coverSwipeOffset > threshold) {
+                                                        onPrevious()
+                                                    }
+                                                    coverSwipeOffset = 0f
+                                                },
+                                                onDragCancel = { coverSwipeOffset = 0f },
+                                            )
+                                        }
+                                        .testTag("now_playing_artwork"),
+                                ) {
+                                    AlbumArtwork(
+                                        track = track,
+                                        modifier = Modifier.fillMaxSize(),
+                                        cornerRadius = artworkCorner,
+                                        decodeSizePx = 512,
+                                    )
+                                }
+                                if (visualizerEnabled) {
+                                    NowPlayingVisualizer(
+                                        waveformBars = waveformBars,
+                                        playbackPositionMsFlow = playbackPositionMsFlow,
+                                        durationMs = durationMs,
+                                        isPlaying = playbackState.isPlaying,
+                                        accentColor = ambientColor,
+                                        modifier = Modifier
+                                            .width(artworkSize)
+                                            .testTag("now_playing_visualizer"),
+                                    )
+                                }
                             }
                         }
 
@@ -1094,7 +1141,7 @@ fun MiniAndNowPlayingContainer(
                                         .testTag("now_playing_speed_btn"),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
@@ -1110,6 +1157,33 @@ fun MiniAndNowPlayingContainer(
                                             color = if (speedActive) TextPrimaryWhite else overlaySecondaryText,
                                         )
                                     }
+                                }
+                                val abStart = playbackState.abLoopStartMs
+                                val abEnd = playbackState.abLoopEndMs
+                                val abActive = abStart != null
+                                val abChipLabel = when {
+                                    abStart == null -> "A–B"
+                                    abEnd == null -> "A ${formatDuration(abStart)}"
+                                    else -> "${formatDuration(abStart)}–${formatDuration(abEnd)}"
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (abActive) ambientColor.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.08f),
+                                    border = if (abActive) BorderStroke(0.75.dp, TextPrimaryWhite.copy(alpha = 0.45f)) else null,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .minimumInteractiveComponentSize()
+                                        .clickable(onClick = onCycleAbLoop)
+                                        .testTag("now_playing_ab_loop_btn"),
+                                ) {
+                                    Text(
+                                        text = abChipLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (abActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (abActive) TextPrimaryWhite else overlaySecondaryText,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
                                 }
                                 IconButton(
                                     onClick = { showSleepTimerSheet = true },
@@ -1338,9 +1412,11 @@ fun MiniAndNowPlayingContainer(
         SleepTimerBottomSheet(
             remainingMs = playbackState.sleepTimerRemainingMs,
             endOfTrackActive = playbackState.sleepTimerEndOfTrack,
+            remainingTracks = playbackState.sleepTimerRemainingTracks,
             fadeOutEnabled = playbackState.sleepTimerFadeOut,
             onSelectMinutes = { min, fade -> onSetSleepTimer(min, false, fade) },
             onSelectEndOfTrack = { fade -> onSetSleepTimer(0, true, fade) },
+            onSelectTracks = { count, fade -> onSetSleepTimerTracks(count, fade) },
             onCancelTimer = onCancelSleepTimer,
             onDismiss = { showSleepTimerSheet = false },
         )

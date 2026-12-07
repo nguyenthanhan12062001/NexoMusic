@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.Track
+import com.example.data.model.splitArtistAndTitle
 
 @Composable
 fun TrackEditorDialog(
@@ -170,6 +172,33 @@ fun TrackEditorDialog(
                         .fillMaxWidth()
                         .testTag("editor_title_field"),
                 )
+                val splitPreview = remember(title) { splitArtistAndTitle(title) }
+                if (splitPreview != null) {
+                    TextButton(
+                        onClick = {
+                            artist = splitPreview.first
+                            title = splitPreview.second
+                        },
+                        modifier = Modifier
+                            .align(Alignment.Start)
+                            .minimumInteractiveComponentSize()
+                            .testTag("editor_split_artist_title_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.CallSplit,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "${stringResource(R.string.editor_split_artist_title)} (${splitPreview.first} • ${splitPreview.second})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },

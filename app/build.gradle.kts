@@ -38,6 +38,9 @@ val channelBlock =
 val resolvedAppId = versionData["appId"].toString()
 val resolvedVersionCode = (channelBlock["versionCode"] as Number).toInt()
 val resolvedVersionName = channelBlock["versionName"].toString()
+val distributionChannel =
+  providers.gradleProperty("distribution").orElse("github").get().lowercase()
+val isPlayDistribution = distributionChannel == "play"
 
 android {
   namespace = "com.example"
@@ -50,7 +53,21 @@ android {
     versionCode = resolvedVersionCode
     versionName = resolvedVersionName
 
+    buildConfigField("boolean", "SELF_UPDATE_ENABLED", (!isPlayDistribution).toString())
+    buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"$distributionChannel\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  sourceSets {
+    if (!isPlayDistribution) {
+      getByName("debug") {
+        manifest.srcFile("src/github/AndroidManifest.xml")
+      }
+      getByName("release") {
+        manifest.srcFile("src/github/AndroidManifest.xml")
+      }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -180,6 +197,35 @@ tasks.register<GenerateChangelogTask>("generateChangelog") {
   scriptFile.set(rootProject.layout.projectDirectory.file("scripts/ci/generate_changelog.py"))
   versionFile.set(versionJsonFile)
   channelFilter.set(providers.gradleProperty("changelogChannel").orElse(""))
+}
+
+abstract class PlayComplianceCheckTask @Inject constructor(private val execOps: ExecOperations) :
+  DefaultTask() {
+  @get:InputFile
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val scriptFile: RegularFileProperty
+
+  @get:Input
+  abstract val distribution: Property<String>
+
+  @TaskAction
+  fun verify() {
+    execOps.exec {
+      commandLine(
+        "python3",
+        scriptFile.get().asFile.absolutePath,
+        "--distribution",
+        distribution.get(),
+      )
+    }
+  }
+}
+
+tasks.register<PlayComplianceCheckTask>("validatePlayCompliance") {
+  group = "verification"
+  description = "Runs pre-submission Google Play policy & compliance checks against manifest, metadata, and code."
+  scriptFile.set(rootProject.layout.projectDirectory.file("scripts/ci/play_compliance_check.py"))
+  distribution.set(distributionChannel)
 }
 
 // Some unused dependencies are commented out below instead of being removed.

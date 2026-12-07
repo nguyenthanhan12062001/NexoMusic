@@ -32,5 +32,8 @@ jobs:
       - name: Validate GitHub workflow lifecycle & YAML
         run: python3 scripts/ci/workflow_lifecycle.py --check
 
-      - name: Run Gradle version validation & unit tests
-        run: ./gradlew :app:validateAppVersion -PrequireGitHistory=true :app:testDebugUnitTest
+      - name: Run Google Play pre-submission compliance guard
+        run: python3 scripts/ci/play_compliance_check.py --distribution play
+
+      - name: Run Gradle validation, compliance task & unit tests
+        run: ./gradlew :app:validateAppVersion -PrequireGitHistory=true :app:validatePlayCompliance -Pdistribution=play :app:testDebugUnitTest
